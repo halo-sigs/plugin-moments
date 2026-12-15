@@ -4,8 +4,10 @@ import type { ListedMoment, Moment } from "@/api/generated";
 import {
   Dialog,
   IconEyeOff,
+  IconMore,
   Toast,
   VAvatar,
+  VButton,
   VDropdown,
   VDropdownItem,
   VStatusDot,
@@ -13,7 +15,6 @@ import {
 import { utils } from "@halo-dev/ui-shared";
 import { useQueryClient } from "@tanstack/vue-query";
 import { computed, ref } from "vue";
-import LucideMoreHorizontal from "~icons/lucide/more-horizontal";
 import MomentEdit from "./MomentEdit.vue";
 import MomentPreview from "./MomentPreview.vue";
 
@@ -79,8 +80,8 @@ const handleApproved = async () => {
 </script>
 <template>
   <div>
-    <div class=":uno: card preview relative shrink border-t border-gray-100 bg-white py-6">
-      <div class=":uno: flex items-start gap-3">
+    <div class=":uno: preview py-6 border-t border-border bg-surface shrink relative">
+      <div class=":uno: flex gap-3 items-start">
         <VAvatar
           :alt="owner?.displayName"
           :src="owner?.avatar"
@@ -88,7 +89,7 @@ const handleApproved = async () => {
           circle
           class=":uno: flex-none"
         ></VAvatar>
-        <div class=":uno: min-w-0 flex-1 shrink">
+        <div class=":uno: flex-1 shrink min-w-0">
           <div class=":uno: flex items-center justify-between">
             <div class=":uno: flex items-center space-x-3">
               <div>
@@ -100,26 +101,20 @@ const handleApproved = async () => {
                   content: '私有访问',
                 }"
               >
-                <IconEyeOff class=":uno: text-xs text-gray-500" />
+                <IconEyeOff class=":uno: text-control-xs text-foreground-muted" />
               </div>
               <div>
                 <VStatusDot
                   v-show="listedMoment?.moment.spec.approved === false"
                   class=":uno: mr-2 cursor-default"
-                  state="success"
-                  animate
-                >
-                  <template #text>
-                    <span class=":uno: text-xs text-gray-500">
-                      {{ `待审核` }}
-                    </span>
-                  </template>
-                </VStatusDot>
+                  state="warning"
+                  text="待审核"
+                />
               </div>
             </div>
 
             <div class=":uno: flex items-center">
-              <div class=":uno: mr-2 cursor-default text-xs text-gray-500">
+              <div class=":uno: text-control-xs text-foreground-muted mr-2 cursor-default">
                 <span
                   v-tooltip="{
                     content: utils.date.format(listedMoment?.moment.spec.releaseTime),
@@ -128,14 +123,12 @@ const handleApproved = async () => {
                   {{ utils.date.timeAgo(listedMoment?.moment.spec.releaseTime) }}
                 </span>
               </div>
-              <VDropdown v-permission="['plugin:moments:manage']" compute-transform-origin>
-                <div
-                  class=":uno: group flex cursor-pointer items-center justify-center rounded-full p-2 hover:bg-sky-600/10"
-                >
-                  <LucideMoreHorizontal
-                    class=":uno: size-full cursor-pointer text-base text-gray-600 group-hover:text-sky-600"
-                  />
-                </div>
+              <VDropdown v-permission="['plugin:moments:manage']" placement="bottom-end">
+                <VButton size="sm" variant="ghost" shape="circle" label="更多操作">
+                  <template #icon>
+                    <IconMore />
+                  </template>
+                </VButton>
                 <template #popper>
                   <VDropdownItem v-if="!listedMoment?.moment.spec.approved" @click="handleApproved">
                     审核通过
