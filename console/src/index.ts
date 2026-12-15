@@ -1,3 +1,4 @@
+import "uno.css";
 import type { Extension } from "@halo-dev/api-client";
 import { type CommentSubjectRefResult, definePlugin, utils } from "@halo-dev/ui-shared";
 import { markRaw } from "vue";
