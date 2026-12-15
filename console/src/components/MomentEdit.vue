@@ -6,13 +6,20 @@ import MediaCard from "@/components/MediaCard.vue";
 import ReleaseTimePicker from "@/components/ReleaseTimePicker.vue";
 import { useConsoleTagQueryFetch } from "@/composables/use-tag";
 import { normalizeEmotion } from "@/utils/emotional-attachment";
-import { IconEye, IconEyeOff, Toast, VButton, VLoading } from "@halo-dev/components";
+import {
+  IconEye,
+  IconEyeOff,
+  IconImageAddLine,
+  IconSendPlaneFill,
+  Toast,
+  VButton,
+  VCard,
+  VLoading,
+} from "@halo-dev/components";
 import type { AttachmentLike } from "@halo-dev/ui-shared";
 import { useQueryClient } from "@tanstack/vue-query";
 import { cloneDeep } from "es-toolkit";
 import { computed, defineAsyncComponent, onMounted, ref, toRaw } from "vue";
-import SendMoment from "~icons/ic/sharp-send";
-import TablerPhoto from "~icons/tabler/photo";
 
 const TextEditor = defineAsyncComponent({
   loader: () => import("@/components/TextEditor.vue"),
@@ -358,7 +365,7 @@ function handleKeydown(event: KeyboardEvent) {
 </script>
 
 <template>
-  <div class=":uno: card shrink overflow-hidden border rounded-md bg-white">
+  <VCard flush class=":uno: shrink">
     <AttachmentSelectorModal
       v-if="attachmentSelectorModal"
       v-permission="['system:attachments:view']"
@@ -377,26 +384,30 @@ function handleKeydown(event: KeyboardEvent) {
       tabindex="-1"
       @keydown="handleKeydown"
     />
-    <div v-if="formState.spec.content.medium?.length" class=":uno: img-box flex px-3.5 py-2">
-      <ul class=":uno: grid grid-cols-3 w-full gap-1.5 sm:w-1/2" role="list">
+    <div v-if="formState.spec.content.medium?.length" class=":uno: img-box px-3.5 py-2 flex">
+      <ul class=":uno: gap-1.5 grid grid-cols-3 w-full sm:w-1/2" role="list">
         <li
           v-for="(media, index) in formState.spec.content.medium"
           :key="index"
-          class=":uno: inline-block overflow-hidden border rounded-md"
+          class=":uno: border border-border rounded-md inline-block overflow-hidden"
         >
           <MediaCard :media="media" @remove="removeMedium"></MediaCard>
         </li>
       </ul>
     </div>
-    <div class=":uno: flex flex-wrap justify-between gap-2 bg-white px-3.5 py-2">
+    <div class=":uno: px-3.5 py-2 flex flex-wrap gap-2 justify-between">
       <div class=":uno: h-fit flex items-center gap-1">
-        <button
-          type="button"
-          class=":uno: group flex cursor-pointer items-center justify-center rounded-full p-2 hover:bg-sky-600/10"
+        <VButton
+          size="sm"
+          variant="ghost"
+          shape="circle"
+          label="添加附件"
           @click="addMediumVerify() && (attachmentSelectorModal = true)"
         >
-          <TablerPhoto class=":uno: size-full text-base text-gray-600 group-hover:text-sky-600" />
-        </button>
+          <template #icon>
+            <IconImageAddLine />
+          </template>
+        </VButton>
         <EmotionAttachmentEditor
           v-model="formState.spec.emotion"
           :disabled="saving"
@@ -404,56 +415,44 @@ function handleKeydown(event: KeyboardEvent) {
         />
       </div>
 
-      <div class=":uno: flex flex-wrap items-center justify-end gap-2">
+      <div class=":uno: flex flex-wrap gap-2 items-center justify-end">
         <ReleaseTimePicker v-model="releaseTime" />
 
-        <div
-          v-tooltip="{
-            content: formState.spec.visible === 'PRIVATE' ? `私有访问` : '公开访问',
-          }"
-          class=":uno: group flex cursor-pointer items-center justify-center rounded-full p-2"
-          :class="
-            formState.spec.visible === 'PRIVATE'
-              ? ':uno: hover:bg-red-600/10'
-              : ':uno: hover:bg-green-600/10'
-          "
-          @click="handleToggleVisible()"
+        <VButton
+          size="sm"
+          variant="ghost"
+          shape="circle"
+          :label="formState.spec.visible === 'PRIVATE' ? '私有访问' : '公开访问'"
+          @click="handleToggleVisible"
         >
-          <IconEyeOff
-            v-if="formState.spec.visible === 'PRIVATE'"
-            class=":uno: size-full text-base text-gray-600 group-hover:text-red-600"
-          />
-          <IconEye
-            v-else
-            class=":uno: size-full text-base text-gray-600 group-hover:text-green-600"
-          />
-        </div>
+          <template #icon>
+            <IconEyeOff v-if="formState.spec.visible === 'PRIVATE'" />
+            <IconEye v-else />
+          </template>
+        </VButton>
 
-        <button
-          v-if="isUpdateMode"
-          class=":uno: h-7 inline-flex cursor-pointer items-center rounded px-3 text-gray-600 hover:bg-sky-600/10 hover:text-sky-600"
-          @click="handlerCancel"
-        >
-          <span class=":uno: text-xs"> 取消 </span>
-        </button>
+        <VButton v-if="isUpdateMode" size="sm" variant="ghost" @click="handlerCancel">
+          取消
+        </VButton>
 
         <div
           v-permission="['plugin:moments:manage', 'uc:plugin:moments:publish']"
           class=":uno: h-fit"
         >
           <VButton
-            v-model:disabled="saveDisable"
+            :disabled="saveDisable"
             :loading="saving"
             size="sm"
-            type="primary"
+            color="primary"
+            :label="isUpdateMode ? '保存' : '发布'"
             @click="handlerCreateOrUpdateMoment"
           >
             <template #icon>
-              <SendMoment class=":uno: size-full scale-[1.35]" />
+              <IconSendPlaneFill />
             </template>
           </VButton>
         </div>
       </div>
     </div>
-  </div>
+  </VCard>
 </template>

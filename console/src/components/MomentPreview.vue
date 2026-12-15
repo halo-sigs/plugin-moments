@@ -1,13 +1,18 @@
 <script lang="ts" setup>
 import type { ListedMoment } from "@/api/generated";
 import ShikiDirective from "@/plugin-supports/shiki/directive";
-import { IconArrowLeft, IconArrowRight, IconMessage } from "@halo-dev/components";
+import {
+  IconArrowLeft,
+  IconArrowRight,
+  IconMessage,
+  IconThumbUpLine,
+  VButton,
+} from "@halo-dev/components";
 import { utils } from "@halo-dev/ui-shared";
 import { useQueryClient } from "@tanstack/vue-query";
 import { computed, inject, ref } from "vue";
 import LucideFileAudio from "~icons/lucide/file-audio";
 import LucideFileVideo from "~icons/lucide/file-video";
-import RiHeart3Line from "~icons/ri/heart-3-line";
 import EmotionAttachment from "./EmotionAttachment.vue";
 import MomentFollowUps from "./MomentFollowUps.vue";
 import PreviewDetailModal from "./PreviewDetailModal.vue";
@@ -139,12 +144,28 @@ defineOptions({
     @close="detailVisible = false"
   >
     <template #actions>
-      <span @click="selectedIndex = (selectedIndex + mediums.length - 1) % mediums.length">
-        <IconArrowLeft />
-      </span>
-      <span @click="selectedIndex = (selectedIndex + 1) % mediums.length">
-        <IconArrowRight />
-      </span>
+      <VButton
+        size="sm"
+        variant="ghost"
+        shape="circle"
+        label="上一项"
+        @click="selectedIndex = (selectedIndex + mediums.length - 1) % mediums.length"
+      >
+        <template #icon>
+          <IconArrowLeft />
+        </template>
+      </VButton>
+      <VButton
+        size="sm"
+        variant="ghost"
+        shape="circle"
+        label="下一项"
+        @click="selectedIndex = (selectedIndex + 1) % mediums.length"
+      >
+        <template #icon>
+          <IconArrowRight />
+        </template>
+      </VButton>
     </template>
   </PreviewDetailModal>
   <div class=":uno: relative overflow-hidden" @dblclick="handleSwitchEdit">
@@ -152,19 +173,19 @@ defineOptions({
       v-lazy
       v-tag
       v-shiki
-      class=":uno: markdown-body moment-preview-html"
+      class=":uno: halo-content halo-content-sm moment-preview-html"
       v-html="moment.moment.spec.content.html"
     ></div>
 
     <div
       v-if="!!moment.moment.spec.content.medium && moment.moment.spec.content.medium.length > 0"
-      class=":uno: img-box flex pt-2"
+      class=":uno: img-box pt-2 flex"
     >
-      <ul class=":uno: grid grid-cols-3 w-full gap-1.5 sm:w-1/2 !pl-0" role="list">
+      <ul class=":uno: gap-1.5 grid grid-cols-3 w-full !pl-0 sm:w-1/2" role="list">
         <li
           v-for="(media, index) in moment.moment.spec.content.medium"
           :key="index"
-          class=":uno: inline-block cursor-pointer overflow-hidden border rounded-md"
+          class=":uno: border border-border rounded-md inline-block cursor-pointer overflow-hidden"
         >
           <div class=":uno: aspect-square" @click="handleClickMedium(index)">
             <template v-if="media.type == 'PHOTO'">
@@ -176,20 +197,20 @@ defineOptions({
             </template>
             <template v-else-if="media.type == 'VIDEO'">
               <div
-                class=":uno: size-full flex flex-col items-center justify-center bg-gray-100 space-y-1"
+                class=":uno: bg-surface-muted flex flex-col size-full items-center justify-center space-y-1"
               >
                 <LucideFileVideo />
-                <span class=":uno: text-xs text-gray-500 font-sans">
+                <span class=":uno: text-control-xs text-foreground-muted">
                   {{ getExtname(media.originType) }}
                 </span>
               </div>
             </template>
             <template v-else-if="media.type == 'AUDIO'">
               <div
-                class=":uno: size-full flex flex-col items-center justify-center bg-gray-100 space-y-1"
+                class=":uno: bg-surface-muted flex flex-col size-full items-center justify-center space-y-1"
               >
                 <LucideFileAudio />
-                <span class=":uno: text-xs text-gray-500 font-sans">
+                <span class=":uno: text-control-xs text-foreground-muted">
                   {{ getExtname(media.originType) }}
                 </span>
               </div>
@@ -203,18 +224,22 @@ defineOptions({
 
     <MomentFollowUps :moment="moment.moment" :uc="uc" />
 
-    <div class=":uno: mt-4 flex items-center gap-3">
-      <div class=":uno: inline-flex items-center gap-1 text-gray-600 hover:text-gray-900">
-        <RiHeart3Line />
-        <span class=":uno: text-sm">{{ moment.stats.upvote }}</span>
+    <div class=":uno: mt-4 flex gap-3 items-center">
+      <div class=":uno: text-foreground-secondary inline-flex gap-1 items-center">
+        <IconThumbUpLine />
+        <span class=":uno: text-control-md">{{ moment.stats.upvote }}</span>
       </div>
-      <div
-        class=":uno: group inline-flex cursor-pointer items-center gap-1 text-gray-600 hover:text-gray-900"
+      <VButton
+        size="sm"
+        variant="ghost"
+        :label="uc ? '在新窗口查看评论' : '查看评论'"
         @click="handleOpenCommentList"
       >
-        <IconMessage />
-        <span class=":uno: text-sm group-hover:underline">{{ commentText }}</span>
-      </div>
+        <template #icon>
+          <IconMessage />
+        </template>
+        {{ commentText }}
+      </VButton>
     </div>
 
     <SubjectQueryCommentListModal
