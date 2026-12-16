@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { IconTimerLine, Toast, VButton, VDatePickerDropdown } from "@halo-dev/components";
+import { Toast, VButton, VDatePickerDropdown } from "@halo-dev/components";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
+import LucideClock from "~icons/lucide/clock";
 
 const model = defineModel<Date | null>({ required: true });
 
@@ -119,9 +120,9 @@ const label = computed(() => {
         :shape="model ? 'round' : 'circle'"
       >
         <template #icon>
-          <IconTimerLine />
+          <LucideClock />
         </template>
-        <template v-if="model">{{ label }}</template>
+        <template v-if="model" #default>{{ label }}</template>
       </VButton>
     </template>
   </VDatePickerDropdown>
