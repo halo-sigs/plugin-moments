@@ -118,7 +118,7 @@ defineExpose({
         :id="`command-tag-item-${index}`"
         :key="index"
         :class="{ ':uno: is-selected': index === selectedIndex }"
-        class=":uno: group p-1 rounded flex flex-row gap-4 items-center hover:bg-surface-hover"
+        class=":uno: group p-1 rounded-base flex flex-row gap-4 items-center hover:bg-surface-hover"
         @click="handleSelectItem(index)"
       >
         <span class=":uno: post-text text-control-xs text-foreground-secondary group-hover:text-foreground group-hover:font-[500]">
