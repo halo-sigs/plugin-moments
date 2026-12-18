@@ -107,7 +107,7 @@ const handleApproved = async () => {
                 <VStatusDot
                   v-show="listedMoment?.moment.spec.approved === false"
                   class=":uno: mr-2 cursor-default"
-                  state="warning"
+                  color="warning"
                   text="待审核"
                 />
               </div>
