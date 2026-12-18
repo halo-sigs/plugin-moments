@@ -87,7 +87,8 @@ const onUpdated = () => {
                 <VStatusDot
                   v-show="!listedMoment?.moment.spec.approved"
                   class=":uno: mr-2 cursor-default"
-                  state="processing"
+                  color="info"
+                  animate
                   text="审核中"
                   label="请等待管理员审核通过"
                 />
