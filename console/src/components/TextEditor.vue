@@ -174,10 +174,12 @@ watch(
 </template>
 
 <style lang="scss">
-.halo-moment-editor {
-  .ProseMirror {
-    padding-bottom: 2rem !important;
-    padding-top: 2rem !important;
+@layer halo-plugins.PluginMoments {
+  .halo-moment-editor {
+    .ProseMirror {
+      padding-bottom: 2rem !important;
+      padding-top: 2rem !important;
+    }
   }
 }
 </style>
