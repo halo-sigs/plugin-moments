@@ -55,7 +55,8 @@ tasks.named('generatePluginComponentsIdx') {
 }
 
 halo {
-    version = '2.26.0-beta.2'
+    imageName = 'halohub/halo'
+    version = '2.28.0'
     debug = true;
 }
 
