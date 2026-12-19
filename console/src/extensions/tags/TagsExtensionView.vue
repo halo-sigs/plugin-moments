@@ -111,18 +111,18 @@ defineExpose({
   <div>
     <ul
       v-if="tags?.length"
-      class=":uno: relative max-h-72 w-52 overflow-y-auto overflow-y-auto rounded-md bg-white p-1 drop-shadow"
+      class=":uno: moment-tag-list p-1 rounded-md bg-surface-elevated max-h-72 w-52 shadow-md relative overflow-y-auto"
     >
       <li
         v-for="(tag, index) in tags"
         :id="`command-tag-item-${index}`"
         :key="index"
         :class="{ ':uno: is-selected': index === selectedIndex }"
-        class=":uno: group flex flex-row items-center gap-4 rounded p-1 hover:bg-gray-100"
+        class=":uno: group p-1 rounded-base flex flex-row gap-4 items-center hover:bg-surface-hover"
         @click="handleSelectItem(index)"
       >
         <span
-          class=":uno: post-text text-xs text-gray-600 group-hover:text-gray-900 group-hover:font-medium"
+          class=":uno: post-text text-control-xs text-foreground-secondary group-hover:text-foreground group-hover:font-[500]"
         >
           {{ tag }}
         </span>
@@ -131,12 +131,14 @@ defineExpose({
   </div>
 </template>
 <style lang="scss">
-.group.is-selected {
-  background-color: rgb(243 244 246);
-}
+@layer halo-plugins.PluginMoments {
+  .moment-tag-list .group.is-selected {
+    background-color: var(--ui-color-surface-selected);
+  }
 
-.group.is-selected .post-text {
-  color: rgb(17 24 39);
-  font-weight: 500;
+  .moment-tag-list .group.is-selected .post-text {
+    color: var(--ui-color-foreground);
+    font-weight: 500;
+  }
 }
 </style>
