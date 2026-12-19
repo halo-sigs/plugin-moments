@@ -113,12 +113,7 @@ const label = computed(() => {
     @update:model-value="pickerValue = $event"
   >
     <template #trigger>
-      <VButton
-        :label="label"
-        variant="ghost"
-        size="sm"
-        :shape="model ? 'round' : 'circle'"
-      >
+      <VButton :label="label" variant="ghost" size="sm" :shape="model ? 'round' : 'circle'">
         <template #icon>
           <LucideClock />
         </template>
