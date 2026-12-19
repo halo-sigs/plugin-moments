@@ -8,9 +8,7 @@ const props = withDefaults(
   defineProps<{
     modelValue?: string;
     label?: string;
-    tagQueryFetch: (
-      props: useTagQueryFetchProps
-    ) => UseQueryReturnType<unknown, unknown>;
+    tagQueryFetch: (props: useTagQueryFetchProps) => UseQueryReturnType<unknown, unknown>;
   }>(),
   {
     modelValue: undefined,
