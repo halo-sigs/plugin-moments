@@ -39,9 +39,9 @@ async function save() {
 
 <template>
   <VModal title="后续" :width="520" :layer-closable="!saving" @close="emit('close')">
-    <form class=":uno: follow-up-editor" @submit.prevent="save">
-      <p class=":uno: follow-up-editor__intro">补充这条瞬间的最新进展或说明。</p>
-      <label :for="inputId">后续内容</label>
+    <form class=":uno: text-control-md text-foreground" @submit.prevent="save">
+      <p class=":uno: mt-0 mb-4 text-foreground-secondary">补充这条瞬间的最新进展或说明。</p>
+      <label :for="inputId" class=":uno: mb-2 block font-medium">后续内容</label>
       <textarea
         :id="inputId"
         v-model="content"
@@ -50,10 +50,13 @@ async function save() {
         rows="5"
         placeholder="活动已结束，感谢大家参与。"
         autofocus
+        class=":uno: block min-h-[140px] w-full resize-y rounded-base border border-input bg-surface p-2.5 text-control-md leading-[1.8] text-foreground placeholder:text-foreground-subtle focus:border-ring focus:outline-hidden focus:ring-1 focus:ring-ring"
         @keydown.ctrl.enter.prevent="save"
         @keydown.meta.enter.prevent="save"
       />
-      <div class=":uno: follow-up-editor__hint">
+      <div
+        class=":uno: mt-2.5 flex flex-wrap justify-between gap-2 text-control-xs text-foreground-muted"
+      >
         <span>后续将记录添加时间，保留原内容。</span>
         <span>{{ content.length }}/1000</span>
       </div>
@@ -61,58 +64,10 @@ async function save() {
     <template #footer>
       <div class=":uno: flex justify-end gap-2">
         <VButton :disabled="saving" @click="emit('close')">取消</VButton>
-        <VButton type="secondary" :disabled="!valid || saving" :loading="saving" @click="save">
+        <VButton color="primary" :disabled="!valid || saving" :loading="saving" @click="save">
           追加后续
         </VButton>
       </div>
     </template>
   </VModal>
 </template>
-
-<style scoped>
-.follow-up-editor {
-  padding: 18px;
-  color: #374151;
-  font-size: 13px;
-}
-.follow-up-editor__intro {
-  margin: 0 0 18px;
-  color: #6b7280;
-}
-.follow-up-editor label {
-  display: block;
-  margin-bottom: 8px;
-  font-weight: 500;
-}
-.follow-up-editor textarea {
-  display: block;
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 140px;
-  resize: vertical;
-  border: 1px solid #e5e7eb;
-  border-radius: 6px;
-  padding: 10px 12px;
-  background: #fff;
-  color: inherit;
-  font: inherit;
-  line-height: 1.8;
-}
-.follow-up-editor textarea:focus {
-  outline: 2px solid #bae6fd;
-  outline-offset: 1px;
-  border-color: #0284c7;
-}
-.follow-up-editor textarea::placeholder {
-  color: #9ca3af;
-}
-.follow-up-editor__hint {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 10px;
-  color: #6b7280;
-  font-size: 12px;
-}
-</style>

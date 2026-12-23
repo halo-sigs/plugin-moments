@@ -7,9 +7,8 @@ import {
   moods,
   normalizeEmotion,
 } from "@/utils/emotional-attachment";
-import { VButton } from "@halo-dev/components";
-import { PopoverClose, PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from "reka-ui";
-import { onBeforeUnmount, ref, watch } from "vue";
+import { VButton, VPopover } from "@halo-dev/components";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import Heart from "~icons/lucide/heart";
 import LocateFixed from "~icons/lucide/locate-fixed";
 import X from "~icons/lucide/x";
@@ -22,6 +21,7 @@ const loading = ref(false);
 const message = ref("");
 let requestId = 0;
 let controller: AbortController | undefined;
+const active = computed(() => expanded.value || !!normalizeEmotion(model.value));
 
 function cancelLookup() {
   requestId++;
@@ -107,291 +107,126 @@ async function locate() {
 </script>
 
 <template>
-  <PopoverRoot v-model:open="expanded">
-    <PopoverTrigger as-child>
-      <button
-        v-tooltip="{ content: '心情与天气' }"
-        type="button"
-        aria-label="心情与天气"
-        :aria-busy="loading"
-        :disabled="disabled"
-        class=":uno: group flex cursor-pointer items-center justify-center rounded-full p-2 hover:bg-sky-600/10 focus-visible:outline-2 focus-visible:outline-sky-600"
-        :class="{ ':uno: bg-sky-600/10': expanded || !!normalizeEmotion(model) }"
+  <VPopover
+    v-model:open="expanded"
+    placement="top-start"
+    :offset="8"
+    :arrow="false"
+    :disabled="disabled"
+    content-class=":uno: flex max-h-[var(--reka-popover-content-available-height)] flex-col overflow-hidden"
+  >
+    <VButton
+      size="sm"
+      :variant="active ? 'soft' : 'ghost'"
+      :color="active ? 'primary' : 'neutral'"
+      shape="circle"
+      label="心情与天气"
+      :disabled="disabled"
+      :loading="loading"
+    >
+      <template #icon>
+        <Heart aria-hidden="true" />
+      </template>
+    </VButton>
+    <template #content="{ close }">
+      <div
+        class=":uno: flex min-h-0 w-[min(378px,calc(100vw-3rem))] flex-1 flex-col p-2 text-control-xs text-foreground"
       >
-        <Heart
-          aria-hidden="true"
-          class=":uno: text-base"
-          :class="
-            expanded || normalizeEmotion(model)
-              ? ':uno: text-sky-600'
-              : ':uno: text-gray-600 group-hover:text-sky-600'
-          "
-        />
-      </button>
-    </PopoverTrigger>
-    <PopoverPortal>
-      <PopoverContent
-        class=":uno: emotion-editor"
-        side="top"
-        align="start"
-        :side-offset="8"
-        :collision-padding="12"
-        aria-label="心情与天气"
-      >
-        <div class=":uno: emotion-editor__bar">
-          <span class=":uno: emotion-editor__title">心情与天气</span>
-          <PopoverClose as-child>
-            <button type="button" class=":uno: emotion-editor__close" aria-label="关闭心情与天气">
+        <div class=":uno: flex flex-shrink-0 items-center justify-between gap-3">
+          <span class=":uno: font-medium text-primary-strong">心情与天气</span>
+          <VButton size="xs" variant="ghost" shape="circle" label="关闭心情与天气" @click="close">
+            <template #icon>
               <X aria-hidden="true" />
-            </button>
-          </PopoverClose>
+            </template>
+          </VButton>
         </div>
 
-        <div class=":uno: emotion-editor__panel">
-          <p class=":uno: emotion-editor__intro">记录心情、天气和位置</p>
-          <fieldset :disabled="disabled || loading">
-            <legend>心情</legend>
-            <div class=":uno: emotion-editor__moods">
-              <button
+        <div class=":uno: min-h-0 overflow-y-auto py-2">
+          <p class=":uno: mt-0 mb-3.5 text-foreground-secondary">记录心情、天气和位置</p>
+          <fieldset :disabled="disabled || loading" class=":uno: m-0 min-w-0 border-0 p-0">
+            <legend class=":uno: mb-2 font-medium">心情</legend>
+            <div class=":uno: flex flex-wrap gap-1.5">
+              <VButton
                 v-for="mood in moods"
                 :key="mood"
-                type="button"
+                size="xs"
+                shape="round"
+                :color="model?.mood === mood ? 'primary' : 'neutral'"
+                :variant="model?.mood === mood ? 'soft' : 'outline'"
                 :aria-pressed="model?.mood === mood"
                 @click="updateField('mood', model?.mood === mood ? '' : mood)"
               >
                 {{ mood }}
-              </button>
+              </VButton>
             </div>
-            <div class=":uno: emotion-editor__fields">
-              <label>
-                <span>位置</span>
+            <div class=":uno: my-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label class=":uno: flex flex-col gap-1.5">
+                <span class=":uno: text-foreground-secondary">位置</span>
                 <input
                   :value="model?.location || ''"
                   type="text"
                   maxlength="100"
                   placeholder="例如：北京市"
+                  class=":uno: h-control-sm w-full rounded-base border border-input bg-surface px-2.5 text-control-sm text-foreground placeholder:text-foreground-subtle focus:border-ring focus:outline-hidden focus:ring-1 focus:ring-ring"
                   @input="updateField('location', ($event.target as HTMLInputElement).value)"
                 />
               </label>
-              <label>
-                <span>天气</span>
+              <label class=":uno: flex flex-col gap-1.5">
+                <span class=":uno: text-foreground-secondary">天气</span>
                 <input
                   :value="model?.weather || ''"
                   type="text"
                   maxlength="64"
                   placeholder="例如：晴 · 22°C"
+                  class=":uno: h-control-sm w-full rounded-base border border-input bg-surface px-2.5 text-control-sm text-foreground placeholder:text-foreground-subtle focus:border-ring focus:outline-hidden focus:ring-1 focus:ring-ring"
                   @input="updateField('weather', ($event.target as HTMLInputElement).value)"
                 />
               </label>
             </div>
+            <VButton
+              size="sm"
+              color="primary"
+              variant="soft"
+              :disabled="disabled || loading"
+              :loading="loading"
+              @click="locate"
+            >
+              <template #icon>
+                <LocateFixed aria-hidden="true" />
+              </template>
+              {{ loading ? "正在获取位置和天气…" : "获取位置和天气" }}
+            </VButton>
+            <p v-if="message" class=":uno: mt-2.5 text-primary-strong" role="status">
+              {{ message }}
+            </p>
+            <p class=":uno: mt-2.5 text-[11px] leading-[1.7] text-foreground-muted">
+              点击获取会向
+              <a
+                class=":uno: underline hover:text-foreground-secondary"
+                href="https://www.bigdatacloud.com/"
+                target="_blank"
+                rel="noopener noreferrer"
+                >BigDataCloud</a
+              >
+              和
+              <a
+                class=":uno: underline hover:text-foreground-secondary"
+                href="https://open-meteo.com/"
+                target="_blank"
+                rel="noopener noreferrer"
+                >Open-Meteo</a
+              >
+              发送当前位置，仅保存地名和天气。发布后随瞬间的可见性展示。
+            </p>
           </fieldset>
-          <button
-            type="button"
-            class=":uno: emotion-editor__locate"
-            :disabled="disabled || loading"
-            :aria-busy="loading"
-            @click="locate"
-          >
-            <LocateFixed aria-hidden="true" />
-            {{ loading ? "正在获取位置和天气…" : "获取位置和天气" }}
-          </button>
-          <p v-if="message" class=":uno: emotion-editor__message" role="status">{{ message }}</p>
-          <p class=":uno: emotion-editor__note">
-            点击获取会向
-            <a href="https://www.bigdatacloud.com/" target="_blank" rel="noopener noreferrer"
-              >BigDataCloud</a
-            >
-            和
-            <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer"
-              >Open-Meteo</a
-            >
-            发送当前位置，仅保存地名和天气。发布后随瞬间的可见性展示。
-          </p>
         </div>
-        <div class=":uno: emotion-editor__actions">
-          <button
-            type="button"
-            class=":uno: emotion-editor__clear"
-            :disabled="disabled"
-            @click="clear"
-          >
-            移除
-          </button>
-          <PopoverClose as-child>
-            <VButton size="sm" type="secondary">完成</VButton>
-          </PopoverClose>
+        <div
+          class=":uno: flex flex-shrink-0 items-center justify-between border-t border-border pt-3"
+        >
+          <VButton size="sm" variant="ghost" :disabled="disabled" @click="clear">移除</VButton>
+          <VButton size="sm" color="neutral" @click="close">完成</VButton>
         </div>
-      </PopoverContent>
-    </PopoverPortal>
-  </PopoverRoot>
+      </div>
+    </template>
+  </VPopover>
 </template>
-
-<style>
-.emotion-editor {
-  z-index: 1000;
-  display: flex;
-  flex-direction: column;
-  width: min(390px, calc(100vw - 24px));
-  max-height: var(--reka-popover-content-available-height);
-  box-sizing: border-box;
-  overflow: hidden;
-  padding: 14px;
-  border: 1px solid #eaecf0;
-  border-radius: 8px;
-  background: #fff;
-  box-shadow: 0 4px 12px rgb(0 0 0 / 0.12);
-  color: #374151;
-  font-size: 12px;
-}
-.emotion-editor button {
-  font: inherit;
-  cursor: pointer;
-}
-.emotion-editor button:disabled {
-  cursor: wait;
-  opacity: 0.55;
-}
-.emotion-editor button:focus-visible,
-.emotion-editor input:focus-visible {
-  outline: 2px solid #0284c7;
-  outline-offset: 3px;
-}
-.emotion-editor__bar {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.emotion-editor__title {
-  color: #0284c7;
-  font-weight: 500;
-}
-.emotion-editor__close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 6px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: #6b7280;
-}
-.emotion-editor__close:hover {
-  background: #f3f4f6;
-}
-.emotion-editor__close svg {
-  width: 16px;
-  height: 16px;
-}
-.emotion-editor__clear {
-  border: 0;
-  background: transparent;
-  color: #6b7280;
-}
-.emotion-editor__clear:hover {
-  color: #0284c7;
-}
-.emotion-editor__panel {
-  min-height: 0;
-  overflow-y: auto;
-  padding: 8px 0 12px;
-}
-.emotion-editor__actions {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: space-between;
-  padding-top: 12px;
-  border-top: 1px solid #eaecf0;
-}
-.emotion-editor__intro {
-  margin: 0 0 14px;
-  color: #6b7280;
-}
-.emotion-editor fieldset {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.emotion-editor legend {
-  margin-bottom: 8px;
-  font-weight: 500;
-}
-.emotion-editor__moods {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-}
-.emotion-editor__moods button {
-  border: 1px solid #e5e7eb;
-  border-radius: 16px;
-  background: #fff;
-  padding: 5px 11px;
-  color: #4b5563;
-}
-.emotion-editor__moods button:hover,
-.emotion-editor__moods button[aria-pressed="true"] {
-  border-color: #7dd3fc;
-  background: #f0f9ff;
-  color: #0284c7;
-}
-.emotion-editor__fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  margin: 16px 0 12px;
-}
-.emotion-editor__fields label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.emotion-editor__fields input {
-  width: 100%;
-  box-sizing: border-box;
-  border: 1px solid #e5e7eb;
-  border-radius: 6px;
-  padding: 8px 10px;
-  color: #374151;
-  background: #fff;
-  font: inherit;
-}
-.emotion-editor__fields input::placeholder {
-  color: #9ca3af;
-}
-.emotion-editor__locate {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  border: 1px solid #bae6fd;
-  border-radius: 6px;
-  padding: 7px 10px;
-  background: #f0f9ff;
-  color: #0284c7;
-}
-.emotion-editor__locate svg {
-  width: 14px;
-  height: 14px;
-}
-.emotion-editor__message {
-  margin: 10px 0 0;
-  color: #0284c7;
-}
-.emotion-editor__note {
-  margin: 10px 0 0;
-  font-size: 11px;
-  line-height: 1.7;
-  color: #6b7280;
-}
-.emotion-editor__note a {
-  color: inherit;
-  text-decoration: underline;
-}
-@media (max-width: 480px) {
-  .emotion-editor__fields {
-    grid-template-columns: 1fr;
-  }
-}
-</style>
