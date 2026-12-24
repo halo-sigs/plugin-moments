@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { momentsConsoleApiClient, momentsUcApiClient } from "@/api";
 import type { Moment } from "@/api/generated";
-import { Toast, VButton, VModal } from "@halo-dev/components";
+import { Toast, VButton, VModal, VSpace } from "@halo-dev/components";
 import { computed, ref, useId } from "vue";
 
 const props = defineProps<{ moment: Moment; uc: boolean }>();
@@ -42,18 +42,22 @@ async function save() {
     <form class=":uno: text-control-md text-foreground" @submit.prevent="save">
       <p class=":uno: mt-0 mb-4 text-foreground-secondary">补充这条瞬间的最新进展或说明。</p>
       <label :for="inputId" class=":uno: mb-2 block font-medium">后续内容</label>
-      <textarea
-        :id="inputId"
-        v-model="content"
-        :disabled="saving"
-        maxlength="1000"
-        rows="5"
-        placeholder="活动已结束，感谢大家参与。"
-        autofocus
-        class=":uno: block min-h-[140px] w-full resize-y rounded-base border border-input bg-surface p-2.5 text-control-md leading-[1.8] text-foreground placeholder:text-foreground-subtle focus:border-ring focus:outline-hidden focus:ring-1 focus:ring-ring"
-        @keydown.ctrl.enter.prevent="save"
-        @keydown.meta.enter.prevent="save"
-      />
+      <div
+        class=":uno: bg-surface relative box-border w-full overflow-hidden rounded-base border border-input transition-all focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30"
+      >
+        <textarea
+          :id="inputId"
+          v-model="content"
+          :disabled="saving"
+          maxlength="1000"
+          rows="5"
+          placeholder="补充后续进展或说明"
+          autofocus
+          class=":uno: block min-h-[140px] w-full resize-y border-none bg-transparent px-[var(--ui-control-padding-x-md)] py-2 text-[length:var(--ui-control-font-size-md)] leading-[var(--ui-control-line-height-md)] text-foreground transition-all placeholder:text-foreground-muted focus:outline-hidden"
+          @keydown.ctrl.enter.prevent="save"
+          @keydown.meta.enter.prevent="save"
+        />
+      </div>
       <div
         class=":uno: mt-2.5 flex flex-wrap justify-between gap-2 text-control-xs text-foreground-muted"
       >
@@ -62,12 +66,12 @@ async function save() {
       </div>
     </form>
     <template #footer>
-      <div class=":uno: flex justify-end gap-2">
-        <VButton :disabled="saving" @click="emit('close')">取消</VButton>
+      <VSpace>
         <VButton color="primary" :disabled="!valid || saving" :loading="saving" @click="save">
           追加后续
         </VButton>
-      </div>
+        <VButton :disabled="saving" @click="emit('close')">取消</VButton>
+      </VSpace>
     </template>
   </VModal>
 </template>

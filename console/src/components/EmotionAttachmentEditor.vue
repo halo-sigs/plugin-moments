@@ -113,6 +113,7 @@ async function locate() {
     :offset="8"
     :arrow="false"
     :disabled="disabled"
+    @open-auto-focus.prevent
     content-class=":uno: flex max-h-[var(--reka-popover-content-available-height)] flex-col overflow-hidden"
   >
     <VButton
@@ -161,26 +162,34 @@ async function locate() {
             </div>
             <div class=":uno: my-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label class=":uno: flex flex-col gap-1.5">
-                <span class=":uno: text-foreground-secondary">位置</span>
-                <input
-                  :value="model?.location || ''"
-                  type="text"
-                  maxlength="100"
-                  placeholder="例如：北京市"
-                  class=":uno: h-control-sm w-full rounded-base border border-input bg-surface px-2.5 text-control-sm text-foreground placeholder:text-foreground-subtle focus:border-ring focus:outline-hidden focus:ring-1 focus:ring-ring"
-                  @input="updateField('location', ($event.target as HTMLInputElement).value)"
-                />
+                <span class=":uno: text-sm font-medium text-foreground-secondary">位置</span>
+                <div
+                  class=":uno: bg-surface relative box-border inline-flex h-[var(--ui-control-height-md)] w-full items-center overflow-hidden rounded-base border border-input transition-all focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30"
+                >
+                  <input
+                    :value="model?.location || ''"
+                    type="text"
+                    maxlength="100"
+                    placeholder="例如：北京市"
+                    class=":uno: block w-full resize-none border-none bg-transparent px-[var(--ui-control-padding-x-md)] py-0 text-[length:var(--ui-control-font-size-md)] leading-[var(--ui-control-line-height-md)] text-foreground transition-all placeholder:text-foreground-muted focus:outline-hidden"
+                    @input="updateField('location', ($event.target as HTMLInputElement).value)"
+                  />
+                </div>
               </label>
               <label class=":uno: flex flex-col gap-1.5">
-                <span class=":uno: text-foreground-secondary">天气</span>
-                <input
-                  :value="model?.weather || ''"
-                  type="text"
-                  maxlength="64"
-                  placeholder="例如：晴 · 22°C"
-                  class=":uno: h-control-sm w-full rounded-base border border-input bg-surface px-2.5 text-control-sm text-foreground placeholder:text-foreground-subtle focus:border-ring focus:outline-hidden focus:ring-1 focus:ring-ring"
-                  @input="updateField('weather', ($event.target as HTMLInputElement).value)"
-                />
+                <span class=":uno: text-sm font-medium text-foreground-secondary">天气</span>
+                <div
+                  class=":uno: bg-surface relative box-border inline-flex h-[var(--ui-control-height-md)] w-full items-center overflow-hidden rounded-base border border-input transition-all focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30"
+                >
+                  <input
+                    :value="model?.weather || ''"
+                    type="text"
+                    maxlength="64"
+                    placeholder="例如：晴 · 22°C"
+                    class=":uno: block w-full resize-none border-none bg-transparent px-[var(--ui-control-padding-x-md)] py-0 text-[length:var(--ui-control-font-size-md)] leading-[var(--ui-control-line-height-md)] text-foreground transition-all placeholder:text-foreground-muted focus:outline-hidden"
+                    @input="updateField('weather', ($event.target as HTMLInputElement).value)"
+                  />
+                </div>
               </label>
             </div>
             <VButton
@@ -223,8 +232,8 @@ async function locate() {
         <div
           class=":uno: flex flex-shrink-0 items-center justify-between border-t border-border pt-3"
         >
-          <VButton size="sm" variant="ghost" :disabled="disabled" @click="clear">移除</VButton>
           <VButton size="sm" color="neutral" @click="close">完成</VButton>
+          <VButton size="sm" variant="ghost" :disabled="disabled" @click="clear">移除</VButton>
         </div>
       </div>
     </template>
