@@ -1,9 +1,9 @@
 <script lang="ts" setup>
 import type { MomentMedia } from "@/api/generated";
+import { IconClose, VButton } from "@halo-dev/components";
 import { utils } from "@halo-dev/ui-shared";
 import LucideFileAudio from "~icons/lucide/file-audio";
 import LucideFileVideo from "~icons/lucide/file-video";
-import MingCloseCircle from "~icons/mingcute/close-circle-fill";
 
 const props = withDefaults(
   defineProps<{
@@ -68,10 +68,10 @@ const getExtname = (type?: string) => {
         </video>
         <div
           v-else
-          class=":uno: size-full flex flex-col items-center justify-center bg-gray-100 space-y-1"
+          class=":uno: bg-surface-muted flex flex-col size-full items-center justify-center space-y-1"
         >
           <LucideFileVideo />
-          <span class=":uno: text-xs text-gray-500 font-sans">
+          <span class=":uno: text-control-xs text-foreground-muted">
             {{ getExtname(media.originType) }}
           </span>
         </div>
@@ -84,17 +84,26 @@ const getExtname = (type?: string) => {
         </audio>
         <div
           v-else
-          class=":uno: size-full flex flex-col items-center justify-center bg-gray-100 space-y-1"
+          class=":uno: bg-surface-muted flex flex-col size-full items-center justify-center space-y-1"
         >
           <LucideFileAudio />
-          <span class=":uno: text-xs text-gray-500 font-sans">
+          <span class=":uno: text-control-xs text-foreground-muted">
             {{ getExtname(media.originType) }}
           </span>
         </div>
       </div>
     </template>
-    <label class=":uno: absolute right-1 top-1 cursor-pointer">
-      <MingCloseCircle class=":uno: text-gray-700" @click="handleRemoveClick" />
-    </label>
+    <VButton
+      class=":uno: right-1 top-1 absolute"
+      size="xs"
+      variant="ghost"
+      shape="circle"
+      label="移除附件"
+      @click="handleRemoveClick"
+    >
+      <template #icon>
+        <IconClose />
+      </template>
+    </VButton>
   </div>
 </template>

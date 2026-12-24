@@ -1,9 +1,8 @@
-import { fromDate, getLocalTimeZone, toCalendarDateTime } from "@internationalized/date";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
-import { computed, effectScope, nextTick, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 
 // Execute the actual SFC logic without loading the editor, host APIs, or a DOM.
 function loadLogic(file, bindings, names, select = () => true) {
@@ -63,61 +62,117 @@ test("UC only sends an explicitly changed release time", async () => {
   }
 });
 
-test("picker advances its limit while open and stops when closed", async () => {
-  const scope = effectScope();
-  let refresh,
-    active = false;
-  const model = ref(null);
-  try {
-    const picker = scope.run(() =>
-      loadLogic(
-        "../src/components/ReleaseTimePicker.vue",
-        {
-          defineModel: () => model,
-          computed,
-          ref,
-          shallowRef,
-          watch,
-          fromDate,
-          getLocalTimeZone,
-          toCalendarDateTime,
-          useIntervalFn: (callback) => {
-            refresh = callback;
-            return {
-              resume: () => {
-                active = true;
-              },
-              pause: () => {
-                active = false;
-              },
-            };
-          },
-        },
-        "handleOpen, open, draft, maximum, valid, apply"
-      )
-    );
-    picker.handleOpen(true);
-    await nextTick();
-    assert.equal(active, true);
-    // A popup left open for two minutes must accept a time one minute ago.
-    picker.maximum.value = toCalendarDateTime(
-      fromDate(new Date(Date.now() - 120000), getLocalTimeZone())
-    );
-    picker.draft.value = toCalendarDateTime(
-      fromDate(new Date(Date.now() - 60000), getLocalTimeZone())
-    );
-    assert.equal(picker.valid.value, false);
-    refresh();
-    assert.equal(picker.valid.value, true);
-    picker.draft.value = toCalendarDateTime(
-      fromDate(new Date(Date.now() + 60000), getLocalTimeZone())
-    );
-    picker.apply();
-    assert.equal(model.value, null);
-    picker.open.value = false;
-    await nextTick();
-    assert.equal(active, false);
-  } finally {
-    scope.stop();
+function createClock(initial) {
+  let now = new Date(initial).getTime();
+
+  class MockDate extends Date {
+    constructor(...args) {
+      if (args.length === 0) {
+        super(now);
+      } else {
+        super(...args);
+      }
+    }
+
+    static now() {
+      return now;
+    }
   }
+
+  return {
+    Date: MockDate,
+    set(value) {
+      now = new Date(value).getTime();
+    },
+  };
+}
+
+function loadReleaseTimePicker(clock) {
+  const model = ref(null);
+  const warnings = [];
+  let intervalCallback;
+  let intervalCleared = false;
+
+  const picker = loadLogic(
+    "../src/components/ReleaseTimePicker.vue",
+    {
+      defineModel: () => model,
+      computed,
+      ref,
+      watch,
+      onBeforeUnmount: () => {},
+      Toast: {
+        warning(message) {
+          warnings.push(message);
+        },
+      },
+      Date: clock.Date,
+      setInterval(callback) {
+        intervalCallback = callback;
+        intervalCleared = false;
+        return 1;
+      },
+      clearInterval(id) {
+        if (id === 1) {
+          intervalCallback = undefined;
+          intervalCleared = true;
+        }
+      },
+    },
+    "syncTimer, pickerValue, open, today, isDateDisabled, parseLocalDateTime, formatDate, formatDateTime, label"
+  );
+
+  return {
+    picker,
+    model,
+    warnings,
+    runInterval: () => intervalCallback?.(),
+    isIntervalCleared: () => intervalCleared,
+    hasInterval: () => intervalCallback !== undefined,
+  };
+}
+
+test("picker maps local datetime values and rejects future selections", () => {
+  const clock = createClock(new Date(2026, 7, 1, 10, 0, 0));
+  const { picker, model, warnings } = loadReleaseTimePicker(clock);
+
+  assert.equal(picker.formatDate(new Date(2026, 7, 1)), "2026-08-01");
+  assert.equal(picker.formatDateTime(new Date(2026, 7, 1, 9, 5)), "2026-08-01T09:05");
+  assert.equal(
+    picker.parseLocalDateTime("2026-08-01T09:05")?.getTime(),
+    new Date(2026, 7, 1, 9, 5).getTime()
+  );
+  assert.equal(picker.parseLocalDateTime("not-a-date"), undefined);
+
+  picker.pickerValue.value = "2026-07-31T09:30";
+  assert.equal(model.value?.getTime(), new Date(2026, 6, 31, 9, 30).getTime());
+  assert.equal(picker.label.value, "2026-07-31 09:30");
+
+  picker.pickerValue.value = "2026-08-01T10:01";
+  assert.equal(model.value?.getTime(), new Date(2026, 6, 31, 9, 30).getTime());
+  assert.deepEqual(warnings, ["发布时间不能晚于当前时间"]);
+
+  picker.pickerValue.value = undefined;
+  assert.equal(model.value?.getTime(), new Date(2026, 7, 1, 10, 0, 0).getTime());
+});
+
+test("picker advances its limit while open and stops when closed", async () => {
+  const clock = createClock(new Date(2026, 7, 1, 10, 0, 0));
+  const { picker, runInterval, isIntervalCleared, hasInterval } = loadReleaseTimePicker(clock);
+
+  assert.equal(picker.today.value, "2026-08-01");
+  picker.open.value = true;
+  await nextTick();
+  assert.equal(hasInterval(), true);
+
+  clock.set(new Date(2026, 7, 2, 10, 0, 0));
+  runInterval();
+  assert.equal(picker.today.value, "2026-08-02");
+  assert.equal(picker.isDateDisabled("2026-08-03"), true);
+  assert.equal(picker.isDateDisabled("2026-08-02"), false);
+
+  picker.open.value = false;
+  await nextTick();
+  assert.equal(isIntervalCleared(), true);
+  assert.equal(hasInterval(), false);
 });

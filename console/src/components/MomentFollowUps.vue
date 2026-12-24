@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Moment, MomentFollowUp } from "@/api/generated";
+import { VButton } from "@halo-dev/components";
 import { stores, utils } from "@halo-dev/ui-shared";
 import { useQueryClient } from "@tanstack/vue-query";
 import { computed, ref, watch } from "vue";
@@ -31,31 +32,41 @@ function onSaved(moment: Moment) {
 </script>
 
 <template>
-  <section
-    v-if="followUps.length || canAppend"
-    class=":uno: moment-follow-ups"
-    aria-label="后续"
-    @dblclick.stop
-  >
-    <div v-if="followUps.length" class=":uno: moment-follow-ups__timeline">
-      <h3><Sprout aria-hidden="true" />后续</h3>
-      <ol>
+  <section v-if="followUps.length || canAppend" class=":uno: mt-4" aria-label="后续" @dblclick.stop>
+    <div v-if="followUps.length" class=":uno: border-primary/30 border-l-2 pl-3.5">
+      <h3
+        class=":uno: m-0 mb-3 flex items-center gap-1.5 text-control-xs font-medium text-primary-strong"
+      >
+        <Sprout class=":uno: size-3.5 shrink-0" aria-hidden="true" />后续
+      </h3>
+      <ol class=":uno: m-0 list-none space-y-3.5 p-0">
         <li v-for="followUp in followUps" :key="followUp.id">
-          <time :datetime="followUp.createdAt" :title="utils.date.format(followUp.createdAt)">{{
-            utils.date.format(followUp.createdAt, "YYYY-MM-DD HH:mm")
-          }}</time>
-          <p>{{ followUp.content }}</p>
+          <time
+            class=":uno: text-control-xs text-foreground-muted"
+            :datetime="followUp.createdAt"
+            :title="utils.date.format(followUp.createdAt)"
+            >{{ utils.date.format(followUp.createdAt, "YYYY-MM-DD HH:mm") }}</time
+          >
+          <p
+            class=":uno: mt-1 mb-0 text-control-md leading-[1.8] whitespace-pre-wrap text-foreground-secondary break-anywhere"
+          >
+            {{ followUp.content }}
+          </p>
         </li>
       </ol>
     </div>
-    <button
+    <VButton
       v-if="canAppend && followUps.length < 100"
-      type="button"
-      class=":uno: moment-follow-ups__append"
+      class=":uno: mt-2"
+      size="sm"
+      variant="ghost"
       @click="editing = true"
     >
-      <Sprout aria-hidden="true" />添加后续
-    </button>
+      <template #icon>
+        <Sprout aria-hidden="true" />
+      </template>
+      添加后续
+    </VButton>
     <FollowUpEditor
       v-if="editing && canAppend"
       :moment="moment"
@@ -65,67 +76,3 @@ function onSaved(moment: Moment) {
     />
   </section>
 </template>
-
-<style scoped>
-.moment-follow-ups {
-  margin-top: 16px;
-}
-.moment-follow-ups__timeline {
-  border-left: 2px solid #bae6fd;
-  padding-left: 14px;
-}
-.moment-follow-ups h3 {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0 0 12px;
-  color: #0284c7;
-  font-size: 12px;
-  font-weight: 500;
-}
-.moment-follow-ups svg {
-  width: 15px;
-  height: 15px;
-  flex-shrink: 0;
-}
-.moment-follow-ups ol {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-.moment-follow-ups li + li {
-  margin-top: 14px;
-}
-.moment-follow-ups time {
-  color: #6b7280;
-  font-size: 11px;
-}
-.moment-follow-ups p {
-  margin: 4px 0 0;
-  color: #4b5563;
-  font-size: 13px;
-  line-height: 1.8;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.moment-follow-ups__append {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 8px;
-  padding: 4px 0;
-  border: 0;
-  background: transparent;
-  color: #6b7280;
-  font-size: 12px;
-  cursor: pointer;
-}
-.moment-follow-ups__append:hover {
-  color: #0284c7;
-}
-.moment-follow-ups__append:focus-visible {
-  outline: 2px solid #0284c7;
-  outline-offset: 4px;
-  border-radius: 2px;
-}
-</style>

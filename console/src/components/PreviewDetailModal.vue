@@ -25,12 +25,13 @@ const modal = ref<InstanceType<typeof VModal> | null>(null);
     :width="1000"
     :layer-closable="true"
     height="80vh"
+    mount-to-body
     @close="emit('close')"
   >
     <template #actions>
       <slot name="actions"></slot>
     </template>
-    <div class=":uno: h-full flex items-center justify-center overflow-hidden bg-white">
+    <div class=":uno: bg-surface-subtle flex h-full items-center justify-center overflow-hidden">
       <template v-if="props.media.type === 'PHOTO'">
         <img :src="media?.url" class=":uno: h-full w-auto" />
       </template>
@@ -39,7 +40,7 @@ const modal = ref<InstanceType<typeof VModal> | null>(null);
       </template>
     </div>
     <template #footer>
-      <VButton type="default" @click="modal?.close()">关闭 Esc</VButton>
+      <VButton color="neutral" @click="modal?.close()">关闭 Esc</VButton>
     </template>
   </VModal>
 </template>

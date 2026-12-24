@@ -1,8 +1,18 @@
 <script lang="ts" setup>
 import { momentsUcApiClient } from "@/api";
-import DateRangeFilter from "@/components/DateRangeFilter.vue";
+import TagFilterDropdown from "@/components/TagFilterDropdown.vue";
+import { useUCTagQueryFetch } from "@/composables/use-tag";
 import { usePluginShikiScriptLoader } from "@/plugin-supports/shiki/use-plugin-shiki-script-loader";
-import { VCard, VLoading, VPageHeader, VPagination } from "@halo-dev/components";
+import {
+  type DateRangeValue,
+  VCard,
+  VEmpty,
+  VFilterBar,
+  VFilterDateRangeDropdown,
+  VLoading,
+  VPageHeader,
+  VPagination,
+} from "@halo-dev/components";
 import { utils } from "@halo-dev/ui-shared";
 import { useQuery } from "@tanstack/vue-query";
 import { useRouteQuery } from "@vueuse/router";
@@ -10,7 +20,6 @@ import { computed, provide, ref, watch } from "vue";
 import MingcuteMomentsLine from "~icons/mingcute/moment-line";
 import MomentEdit from "./MomentEdit.vue";
 import MomentItem from "./MomentItem.vue";
-import TagFilterDropdown from "./TagFilterDropdown.vue";
 
 interface VisibleItem {
   label: string;
@@ -50,17 +59,33 @@ const hasNext = ref(false);
 const selectedVisibleItem = ref<VisibleItem>(VisibleItems[0]);
 const selectedSortItem = ref<SortItem>();
 const keyword = ref("");
-const momentsRangeTime = ref<Array<Date>>([]);
+const momentsRangeTime = ref<DateRangeValue>();
+
+function dateRangePreset(startOffset: number, endOffset = 0): DateRangeValue {
+  const start = utils.date.dayjs().subtract(startOffset, "day");
+  const end = utils.date.dayjs().subtract(endOffset, "day");
+  return {
+    start: start.format("YYYY-MM-DD"),
+    end: end.format("YYYY-MM-DD"),
+  };
+}
+
+const datePresets = [
+  { label: "今天", value: () => dateRangePreset(0) },
+  { label: "昨天", value: () => dateRangePreset(1, 1) },
+  { label: "最近 7 天", value: () => dateRangePreset(6) },
+  { label: "最近 30 天", value: () => dateRangePreset(29) },
+];
 
 const startDate = computed(() => {
-  const date = momentsRangeTime.value[0];
+  const date = momentsRangeTime.value?.start;
   if (!date) {
     return;
   }
   return utils.date.dayjs(date).startOf("day").toISOString();
 });
 const endDate = computed(() => {
-  const endTime: Date = momentsRangeTime.value[1];
+  const endTime = momentsRangeTime.value?.end;
   if (!endTime) {
     return;
   }
@@ -134,20 +159,20 @@ usePluginShikiScriptLoader();
     </template>
   </VPageHeader>
   <VCard class=":uno: m-0 flex-1 md:m-4">
-    <div class=":uno: mx-auto max-w-4xl px-4 md:px-8">
-      <div class=":uno: moments-content my-2 flex flex-col md:my-4 space-y-2">
+    <div class=":uno: mx-auto px-4 max-w-4xl md:px-8">
+      <div class=":uno: moments-content my-2 flex flex-col space-y-2 md:my-4">
         <MomentEdit />
 
         <div class=":uno: moment-header pb-2 pt-8">
-          <div class=":uno: flex flex-col justify-between sm:flex-row space-x-2">
-            <div class=":uno: left-0 mb-2 mr-2 flex items-center sm:mb-0">
-              <TagFilterDropdown v-model="tag" :label="'标签'"></TagFilterDropdown>
-            </div>
-
-            <div class=":uno: right-0 flex !ml-0">
-              <DateRangeFilter v-model="momentsRangeTime" />
-            </div>
-          </div>
+          <VFilterBar clear-label="重置">
+            <TagFilterDropdown v-model="tag" :tag-query-fetch="useUCTagQueryFetch" />
+            <VFilterDateRangeDropdown
+              v-model="momentsRangeTime"
+              label="日期"
+              locale="zh-CN"
+              :presets="datePresets"
+            />
+          </VFilterBar>
         </div>
 
         <VLoading v-if="isLoading" />
@@ -155,7 +180,7 @@ usePluginShikiScriptLoader();
         <Transition v-else appear name="fade">
           <ul
             v-if="moments && moments.length > 0"
-            class=":uno: box-border flex flex-col space-y-2"
+            class=":uno: flex flex-col box-border space-y-2"
             role="list"
           >
             <li v-for="moment in moments" :key="moment.moment.metadata.name">
@@ -166,18 +191,13 @@ usePluginShikiScriptLoader();
               />
             </li>
           </ul>
-          <template v-else>
-            <div class=":uno: h-full flex items-center justify-center">
-              <span class=":uno: text-gray-500">暂无数据</span>
-            </div>
-          </template>
+          <VEmpty v-else size="sm" title="暂无数据" />
         </Transition>
 
         <div v-if="hasPrevious || hasNext" class=":uno: my-5 flex justify-center">
           <VPagination
             v-model:page="page"
             v-model:size="size"
-            class=":uno: !bg-transparent"
             :total="total"
             :size-options="[20, 30, 50, 100]"
           />

@@ -1,22 +1,18 @@
 <script lang="ts" setup>
-import { useConsoleTagQueryFetch } from "@/composables/use-tag";
-import {
-  IconArrowDown,
-  IconClose,
-  VDropdown,
-  VEntity,
-  VEntityContainer,
-  VEntityField,
-} from "@halo-dev/components";
+import type { useTagQueryFetchProps } from "@/composables/use-tag";
+import { VFilterDropdown, type FilterDropdownValue } from "@halo-dev/components";
+import type { UseQueryReturnType } from "@tanstack/vue-query";
 import { computed, ref } from "vue";
 
 const props = withDefaults(
   defineProps<{
     modelValue?: string;
-    label: string;
+    label?: string;
+    tagQueryFetch: (props: useTagQueryFetchProps) => UseQueryReturnType<unknown, unknown>;
   }>(),
   {
     modelValue: undefined,
+    label: "标签",
   }
 );
 
@@ -24,80 +20,41 @@ const emit = defineEmits<{
   (event: "update:modelValue", value?: string): void;
 }>();
 
-const keyword = ref(undefined);
+const keyword = ref<string | undefined>(undefined);
+const { data: tags, isLoading } = props.tagQueryFetch({ keyword });
 
-const { data: tags, refetch } = useConsoleTagQueryFetch({
-  keyword,
+const options = computed(() => {
+  const results = (tags.value as string[] | undefined) || [];
+  return results.map((tag) => ({
+    label: tag,
+    value: tag,
+  }));
 });
 
-const searchResults = computed(() => tags.value || []);
+function handleSearch(value: string) {
+  keyword.value = value || undefined;
+}
 
-const dropdown = ref();
-
-const handleSelect = (tag: string) => {
-  if (tag === props.modelValue) {
-    emit("update:modelValue", undefined);
-  } else {
-    emit("update:modelValue", tag);
-  }
-
-  dropdown.value.hide();
-};
-
-const handleCloseTag = (event: Event) => {
-  emit("update:modelValue", undefined);
-  event.stopPropagation();
-};
+function handleUpdate(value?: FilterDropdownValue) {
+  emit("update:modelValue", typeof value === "string" ? value : undefined);
+}
 </script>
 
 <template>
-  <VDropdown ref="dropdown" :classes="[':uno: !p-0']" @show="refetch">
-    <div
-      class=":uno: group flex cursor-pointer select-none items-center border rounded-lg px-3 text-sm text-gray-700 leading-9 hover:text-black"
-      :class="{ ':uno: font-semibold text-gray-700': modelValue !== undefined }"
-    >
-      <span v-if="!modelValue" class=":uno: mr-0.5">
-        {{ label }}
-      </span>
-      <span v-else class=":uno: mr-0.5"> {{ label }}：{{ modelValue }} </span>
-      <span class=":uno: text-base">
-        <IconArrowDown :class="{ ':uno: group-hover:hidden': modelValue }" />
-        <IconClose
-          v-if="modelValue"
-          class=":uno: hidden group-hover:block"
-          @click="handleCloseTag"
-        />
-      </span>
-    </div>
-    <template #popper>
-      <div class=":uno: h-96 w-80">
-        <div class=":uno: border-b border-b-gray-100 bg-white p-4">
-          <FormKit
-            id="tagFilterDropdownInput"
-            v-model="keyword"
-            :placeholder="`输入${label}搜索`"
-            type="text"
-          ></FormKit>
-        </div>
-        <div>
-          <VEntityContainer>
-            <VEntity
-              v-for="(tag, index) in searchResults"
-              :key="index"
-              :is-selected="modelValue === tag"
-              @click="handleSelect(tag)"
-            >
-              <template #start>
-                <VEntityField>
-                  <template #title>
-                    {{ tag }}
-                  </template>
-                </VEntityField>
-              </template>
-            </VEntity>
-          </VEntityContainer>
-        </div>
-      </div>
-    </template>
-  </VDropdown>
+  <VFilterDropdown
+    :model-value="modelValue"
+    :label="label"
+    :options="options"
+    :loading="isLoading"
+    :selected-label="modelValue"
+    :show-clear-option="true"
+    clear-label="全部"
+    remote-search
+    searchable
+    search-placeholder="搜索标签"
+    empty-text="暂无标签"
+    panel-width="20rem"
+    @search="handleSearch"
+    @update:model-value="handleUpdate"
+  />
 </template>
