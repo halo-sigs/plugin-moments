@@ -1,0 +1,10 @@
+diff --git a/dist/index.js b/dist/index.js
+index 8b9f1a0..3b70ce1 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -1,4 +1,2 @@
+-import { Plugin, PluginKey } from "@tiptap/pm/state";
+-import { escapeForRegEx } from "@tiptap/core";
+-import { Decoration, DecorationSet } from "@tiptap/pm/view";
++import { Decoration, DecorationSet, Plugin, PluginKey, escapeForRegEx } from "@halo-dev/richtext-editor";
+ import { autoUpdate, computePosition, flip, offset } from "@floating-ui/dom";
