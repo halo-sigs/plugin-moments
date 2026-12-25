@@ -4,6 +4,6 @@ metadata:
   name: moments-sitemap-source
 spec:
   className: run.halo.moments.sitemap.MomentSitemapSource
-  extensionPoint: sitemap-source
+  extensionPointName: sitemap-source
   displayName: "瞬间"
   description: "将公开的瞬间页面添加到站点地图"
