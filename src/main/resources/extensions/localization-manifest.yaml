@@ -1,0 +1,70 @@
+apiVersion: v1alpha1
+kind: ConfigMap
+metadata:
+  name: plugin-moments-localization-manifest
+  labels:
+    multilingual.halo.run/resource-manifest: "true"
+    plugin.halo.run/plugin-name: "PluginMoments"
+data:
+  moment.yaml: |
+    apiVersion: moment.halo.run/v1alpha1
+    kind: Moment
+    displayName: 瞬间
+    category: PLUGIN
+    titleField: excerpt
+    permalinkPointer: /status/permalink
+    updatedAtPointer: /spec/releaseTime
+    linkPointers:
+      - /status/permalink
+    fields:
+      - key: excerpt
+        pointer: /status/excerpt
+        type: TEXT
+        policy: PRESERVE
+      - key: content.html
+        pointer: /spec/content/html
+        type: TEXT
+        format: HTML
+        label: 内容
+      - key: content.raw
+        pointer: /spec/content/raw
+        type: TEXT
+        format: RAW_CONTENT
+        label: 原始内容
+      - key: emotion
+        pointer: /spec/emotion
+        type: OBJECT
+        nullable: false
+        label: 心情与天气
+        properties:
+          mood:
+            type: TEXT
+            label: 心情
+          location:
+            type: TEXT
+            label: 位置
+          weather:
+            type: TEXT
+            label: 天气
+      - key: followUps
+        pointer: /spec/followUps
+        type: ARRAY
+        nullable: false
+        label: 后续
+        items:
+          type: OBJECT
+          properties:
+            content:
+              type: TEXT
+              label: 后续内容
+              multiline: true
+              required: true
+    documents:
+      - htmlField: content.html
+        rawField: content.raw
+        rawType: HTML
+    visibility:
+      publicRule:
+        equals:
+          /spec/approved: "true"
+          /spec/visible: PUBLIC
