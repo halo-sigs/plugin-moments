@@ -1,0 +1,9 @@
+apiVersion: plugin.halo.run/v1alpha1
+kind: ExtensionDefinition
+metadata:
+  name: moments-sitemap-source
+spec:
+  className: run.halo.moments.sitemap.MomentSitemapSource
+  extensionPointName: sitemap-source
+  displayName: "瞬间"
+  description: "将公开的瞬间页面添加到站点地图"
