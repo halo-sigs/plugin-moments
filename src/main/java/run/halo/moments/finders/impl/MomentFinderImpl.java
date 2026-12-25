@@ -23,8 +23,10 @@ import run.halo.app.extension.ListResult;
 import run.halo.app.extension.PageRequest;
 import run.halo.app.extension.PageRequestImpl;
 import run.halo.app.extension.ReactiveExtensionClient;
+import run.halo.app.extension.ReactivePresentationExtensionClient;
 import run.halo.app.extension.router.selector.FieldSelector;
 import run.halo.app.infra.utils.JsonUtils;
+import run.halo.app.localization.ResourcePresentationService;
 import run.halo.app.theme.finders.Finder;
 import run.halo.moments.Moment;
 import run.halo.moments.ReactiveQueryMomentPredicateResolver;
@@ -45,6 +47,10 @@ import run.halo.moments.vo.MomentVo;
 public class MomentFinderImpl implements MomentFinder {
     private final ReactiveExtensionClient client;
 
+    private final ReactivePresentationExtensionClient presentationClient;
+
+    private final ResourcePresentationService presentationService;
+
     private final MomentPublicQueryService momentPublicQueryService;
 
     private final ReactiveQueryMomentPredicateResolver momentPredicateResolver;
@@ -52,7 +58,8 @@ public class MomentFinderImpl implements MomentFinder {
     @Override
     public Flux<MomentVo> listAll() {
         return momentPredicateResolver.getListOptions()
-            .flatMapMany(listOptions -> client.listAll(Moment.class, listOptions, defaultSort())
+            .flatMapMany(listOptions -> presentationClient.listAll(
+                    Moment.class, listOptions, defaultSort())
                 .concatMap(momentPublicQueryService::getMomentVo));
     }
 
@@ -87,7 +94,8 @@ public class MomentFinderImpl implements MomentFinder {
                 );
                 return options;
             })
-            .flatMapMany(listOptions -> client.listAll(Moment.class, listOptions, defaultSort())
+            .flatMapMany(listOptions -> presentationClient.listAll(
+                    Moment.class, listOptions, defaultSort())
                 .concatMap(momentPublicQueryService::getMomentVo));
     }
 
@@ -95,6 +103,7 @@ public class MomentFinderImpl implements MomentFinder {
     public Mono<MomentVo> get(String momentName) {
         return momentPredicateResolver.getPredicate()
             .flatMap(predicate -> client.get(Moment.class, momentName).filter(predicate))
+            .flatMap(presentationService::present)
             .flatMap(momentPublicQueryService::getMomentVo);
     }
 
@@ -122,13 +131,17 @@ public class MomentFinderImpl implements MomentFinder {
                 .groupBy(MomentTagPair::tagName)
                 .concatMap(groupedFlux -> groupedFlux.count()
                     .defaultIfEmpty(0L)
-                    .map(count -> MomentTagVo.builder()
-                        .name(groupedFlux.key())
-                        .momentCount(count.intValue())
-                        .permalink("/moments?tag=" + UriUtils.encode(groupedFlux.key(),
-                            StandardCharsets.UTF_8))
-                        .build()
-                    )
+                    .flatMap(count -> {
+                        var rawPermalink = "/moments?tag=" + UriUtils.encodeQueryParam(
+                            groupedFlux.key(), StandardCharsets.UTF_8);
+                        return presentationService.presentUrl(rawPermalink)
+                            .defaultIfEmpty(rawPermalink)
+                            .map(permalink -> MomentTagVo.builder()
+                                .name(groupedFlux.key())
+                                .momentCount(count.intValue())
+                                .permalink(permalink)
+                                .build());
+                    })
                 ));
     }
 

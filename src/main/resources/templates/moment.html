@@ -58,7 +58,7 @@
             <img
               th:if="${medium.type.name == 'PHOTO'}"
               th:src="${medium.url}"
-              alt="瞬间图片"
+              th:alt="#{moment.photo.alt}"
             />
             <video
               th:if="${medium.type.name == 'VIDEO'}"
@@ -74,22 +74,22 @@
         </div>
         <div
           class="moment-emotion"
-          aria-label="心情与天气"
+          th:attr="aria-label=#{moment.emotion.ariaLabel}"
           th:if="${moment.spec.emotion != null}"
           th:with="emotion=${moment.spec.emotion}"
         >
           <span th:if="${not #strings.isEmpty(emotion.mood)}" th:text="${emotion.mood}"></span>
           <span th:if="${not #strings.isEmpty(emotion.weather)}"
-                th:title="${emotion.weatherSource == 'open-meteo' ? '天气数据来自 Open-Meteo（https://open-meteo.com/）' : null}">
+                th:title="${emotion.weatherSource == 'open-meteo' ? #messages.msg('moment.weather.attribution') : null}">
             <span aria-hidden="true">☁️ </span><span th:text="${emotion.weather}"></span>
           </span>
           <span th:if="${not #strings.isEmpty(emotion.location)}">
             <span aria-hidden="true">📍 </span><span th:text="${emotion.location}"></span>
           </span>
         </div>
-        <section class="moment-follow-ups" aria-label="后续"
+        <section class="moment-follow-ups" th:attr="aria-label=#{moment.followUps.ariaLabel}"
                  th:if="${not #lists.isEmpty(moment.spec.followUps)}">
-          <h3>🌱 后续</h3>
+          <h3><span aria-hidden="true">🌱 </span><th:block th:text="#{moment.followUps.heading}">后续</th:block></h3>
           <ol>
             <li th:each="followUp : ${moment.spec.followUps}">
               <time th:if="${followUp.createdAt != null}" th:datetime="${followUp.createdAt}"
@@ -101,7 +101,7 @@
       </article>
 
       <section class="moment-comments" th:if="${haloCommentEnabled}">
-        <h2>评论</h2>
+        <h2 th:text="#{moment.comments.heading}">评论</h2>
         <halo:comment
           group="moment.halo.run"
           kind="Moment"
@@ -109,7 +109,7 @@
         />
       </section>
 
-      <a th:href="@{/moments}">返回瞬间列表</a>
+      <a th:href="@{/moments}" th:text="#{moment.backToList}">返回瞬间列表</a>
     </section>
   </th:block>
 </html>

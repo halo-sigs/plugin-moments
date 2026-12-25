@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.Set;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 import run.halo.app.extension.Scheme;
 import run.halo.app.extension.SchemeManager;
 import run.halo.app.extension.index.IndexSpecs;
@@ -48,10 +49,17 @@ public class MomentsPlugin extends BasePlugin {
                 IndexSpecs.<Moment, Boolean>single(
                         Moment.REQUIRE_SYNC_ON_STARTUP_INDEX_NAME, Boolean.class)
                     .indexFunc(moment -> {
-                        var observedVersion = Optional.ofNullable(moment.getStatus())
+                        var status = moment.getStatus();
+                        var observedVersion = Optional.ofNullable(status)
                             .map(Moment.Status::getObservedVersion)
                             .orElse(-1L);
-                        if (observedVersion < moment.getMetadata().getVersion()) {
+                        var version = moment.getMetadata().getVersion();
+                        if (version == null || observedVersion < version) {
+                            return Boolean.TRUE;
+                        }
+                        if (status == null
+                            || !StringUtils.hasText(status.getPermalink())
+                            || !StringUtils.hasText(status.getExcerpt())) {
                             return Boolean.TRUE;
                         }
                         // don't care about the false case

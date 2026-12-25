@@ -11,7 +11,7 @@ repositories {
 }
 
 dependencies {
-    implementation platform('run.halo.tools.platform:plugin:2.24.0')
+    implementation platform('run.halo.tools.platform:plugin:2.28.0')
     compileOnly 'run.halo.app:api'
     compileOnly "run.halo.feed:api:1.4.0"
     compileOnly "run.halo.mcpserver:api:1.0.0"

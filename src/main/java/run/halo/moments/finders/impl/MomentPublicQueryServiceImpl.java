@@ -1,6 +1,7 @@
 package run.halo.moments.finders.impl;
 
 import jakarta.annotation.Nonnull;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
@@ -10,7 +11,8 @@ import run.halo.app.core.user.service.UserService;
 import run.halo.app.extension.ListOptions;
 import run.halo.app.extension.ListResult;
 import run.halo.app.extension.PageRequest;
-import run.halo.app.extension.ReactiveExtensionClient;
+import run.halo.app.extension.ReactivePresentationExtensionClient;
+import run.halo.app.localization.ResourcePresentationService;
 import run.halo.moments.Moment;
 import run.halo.moments.ReactiveQueryMomentPredicateResolver;
 import run.halo.moments.Stats;
@@ -18,15 +20,16 @@ import run.halo.moments.finders.MomentPublicQueryService;
 import run.halo.moments.util.MeterUtils;
 import run.halo.moments.vo.ContributorVo;
 import run.halo.moments.vo.MomentVo;
-import java.util.List;
 
 @Component
 @RequiredArgsConstructor
 public class MomentPublicQueryServiceImpl implements MomentPublicQueryService {
 
-    private final ReactiveExtensionClient client;
+    private final ReactivePresentationExtensionClient client;
 
     private final UserService userService;
+
+    private final ResourcePresentationService presentationService;
 
     private final ReactiveQueryMomentPredicateResolver momentPredicateResolver;
 
@@ -70,6 +73,7 @@ public class MomentPublicQueryServiceImpl implements MomentPublicQueryService {
             .flatMap(mv -> {
                 String owner = mv.getSpec().getOwner();
                 return userService.getUserOrGhost(owner)
+                    .flatMap(presentationService::present)
                     .map(ContributorVo::from)
                     .doOnNext(mv::setOwner)
                     .thenReturn(mv);

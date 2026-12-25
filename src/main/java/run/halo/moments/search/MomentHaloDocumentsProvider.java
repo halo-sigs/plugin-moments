@@ -3,13 +3,16 @@ package run.halo.moments.search;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import run.halo.app.extension.ExtensionUtil;
 import run.halo.app.extension.ListOptions;
 import run.halo.app.extension.ListResult;
 import run.halo.app.extension.PageRequest;
 import run.halo.app.extension.PageRequestImpl;
 import run.halo.app.extension.ReactiveExtensionClient;
+import run.halo.app.extension.Ref;
 import run.halo.app.extension.index.query.Queries;
 import run.halo.app.extension.router.selector.FieldSelector;
 import run.halo.app.search.HaloDocument;
@@ -44,6 +47,22 @@ public class MomentHaloDocumentsProvider implements HaloDocumentsProvider {
                 ? client.listBy(Moment.class, options, nextPage(result, pageRequest.getSort()))
                 : Mono.empty())
             .flatMap(result -> Flux.fromIterable(result.getItems()))
+            .flatMap(converter::convert);
+    }
+
+    @Override
+    public Mono<HaloDocument> fetchByRef(Ref ref) {
+        if (ref == null || !Ref.groupKindEquals(ref, Moment.GVK)) {
+            return Mono.empty();
+        }
+        var name = ref.getName();
+        if (!StringUtils.hasText(name)) {
+            return Mono.empty();
+        }
+        return client.fetch(Moment.class, name)
+            .filter(moment -> !ExtensionUtil.isDeleted(moment)
+                && moment.getSpec() != null
+                && moment.isApproved())
             .flatMap(converter::convert);
     }
 
