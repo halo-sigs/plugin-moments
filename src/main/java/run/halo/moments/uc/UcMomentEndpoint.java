@@ -5,7 +5,10 @@ import static org.springdoc.core.fn.builders.content.Builder.contentBuilder;
 import static org.springdoc.core.fn.builders.parameter.Builder.parameterBuilder;
 import static org.springdoc.core.fn.builders.requestbody.Builder.requestBodyBuilder;
 
+import java.time.DateTimeException;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
@@ -32,6 +35,7 @@ import run.halo.app.extension.ListResult;
 import run.halo.moments.ListedMoment;
 import run.halo.moments.Moment;
 import run.halo.moments.MomentQuery;
+import run.halo.moments.MomentSummary;
 import run.halo.moments.followup.FollowUpRequest;
 import run.halo.moments.followup.MomentFollowUpService;
 import run.halo.moments.service.MomentService;
@@ -78,6 +82,27 @@ public class UcMomentEndpoint implements CustomEndpoint {
                     );
                 MomentQuery.buildParameters(builder);
             })
+            .GET("moments/summary", this::getMySummary,
+                builder -> builder.operationId("GetMyMomentsSummary")
+                    .description("Get aggregated summary for the current user's moments.")
+                    .tag(tag)
+                    .parameter(parameterBuilder()
+                        .name("days")
+                        .in(ParameterIn.QUERY)
+                        .description("Number of trailing days for daily activity counts (1-366).")
+                        .required(false)
+                        .implementation(Integer.class)
+                    )
+                    .parameter(parameterBuilder()
+                        .name("timezone")
+                        .in(ParameterIn.QUERY)
+                        .description("IANA time zone identifier for grouping daily counts.")
+                        .required(false)
+                        .implementation(String.class)
+                    )
+                    .response(responseBuilder()
+                        .implementation(MomentSummary.class)
+                    ))
             .GET("moments/{name}", this::getMyMoment,
                 builder -> builder.operationId("GetMyMoment")
                     .description("Get a My Moment.")
@@ -244,6 +269,38 @@ public class UcMomentEndpoint implements CustomEndpoint {
             .map(user -> new MomentQuery(request.exchange(), user.getName()))
             .flatMap(momentService::listMoment)
             .flatMap(listedMoments -> ServerResponse.ok().bodyValue(listedMoments));
+    }
+
+    private Mono<ServerResponse> getMySummary(ServerRequest request) {
+        var days = parseDays(request.queryParam("days").orElse(null));
+        var zoneId = parseZoneId(request.queryParam("timezone").orElse(null));
+        return getCurrentUser()
+            .filter(user -> StringUtils.isNotBlank(user.getName()))
+            .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.UNAUTHORIZED)))
+            .flatMap(user -> momentService.getSummary(days, zoneId, user.getName()))
+            .flatMap(summary -> ServerResponse.ok().bodyValue(summary));
+    }
+
+    private int parseDays(String rawDays) {
+        if (StringUtils.isBlank(rawDays)) {
+            return 84;
+        }
+        try {
+            return Math.min(Math.max(Integer.parseInt(rawDays.trim()), 1), 366);
+        } catch (NumberFormatException ignored) {
+            return 84;
+        }
+    }
+
+    private ZoneId parseZoneId(String rawTimezone) {
+        if (StringUtils.isBlank(rawTimezone)) {
+            return ZoneOffset.UTC;
+        }
+        try {
+            return ZoneId.of(rawTimezone.trim());
+        } catch (DateTimeException ignored) {
+            return ZoneOffset.UTC;
+        }
     }
 
     private Mono<Authentication> getCurrentUser() {

@@ -7,6 +7,7 @@ import static run.halo.app.extension.index.query.Queries.empty;
 import static run.halo.app.extension.index.query.Queries.equal;
 import static run.halo.app.extension.index.query.Queries.greaterThan;
 import static run.halo.app.extension.index.query.Queries.lessThan;
+import static run.halo.app.extension.index.query.Queries.or;
 import static run.halo.app.extension.router.QueryParamBuildUtil.sortParameter;
 import static run.halo.app.extension.router.selector.SelectorUtil.labelAndFieldSelectorToListOptions;
 
@@ -102,7 +103,7 @@ public class MomentQuery extends SortableRequest {
             query = and(query, equal("spec.owner", getOwnerName()));
         }
         if (StringUtils.isNotBlank(getTag())) {
-            query = and(query, equal("spec.tags", getTag()));
+            query = and(query, equal("spec.tagPrefixes", getTag().trim()));
         }
         if (getVisible() != null) {
             query = and(query, equal("spec.visible", getVisible().name()));
@@ -110,6 +111,10 @@ public class MomentQuery extends SortableRequest {
 
         if (getApproved() != null) {
             query = and(query, equal("spec.approved", getApproved()));
+        }
+
+        if (getHasMedia() != null) {
+            query = and(query, equal("spec.hasMedia", getHasMedia()));
         }
 
         if (getStartDate() != null) {
@@ -123,7 +128,12 @@ public class MomentQuery extends SortableRequest {
             query = and(query, (Condition) listOptions.getFieldSelector().query());
         }
         if (StringUtils.isNotBlank(getKeyword())) {
-            query = and(query, contains("spec.owner", getKeyword()));
+            var keyword = getKeyword().trim();
+            query = and(query, or(
+                contains("spec.contentText", keyword),
+                contains("spec.tagsText", keyword),
+                contains("spec.owner", keyword)
+            ));
         }
         listOptions.setFieldSelector(FieldSelector.of(query));
         return listOptions;
@@ -131,7 +141,8 @@ public class MomentQuery extends SortableRequest {
 
     public PageRequest toPageRequest() {
         var sort = getSort();
-        if (sort.isUnsorted()) {
+        var sortParams = queryParams.get("sort");
+        if (sort.isUnsorted() || sortParams == null || sortParams.isEmpty()) {
             sort = Sort.by("spec.releaseTime").descending();
         }
         return PageRequestImpl.of(getPage(), getSize(), sort);
@@ -140,6 +151,12 @@ public class MomentQuery extends SortableRequest {
     @Schema(description = "moment approved.")
     public Boolean getApproved() {
         return convertBooleanOrNull(queryParams.getFirst("approved"));
+    }
+
+    @Nullable
+    @Schema(description = "Filter moments by whether they contain media attachments.")
+    public Boolean getHasMedia() {
+        return convertBooleanOrNull(queryParams.getFirst("hasMedia"));
     }
 
     private Boolean convertBooleanOrNull(String value) {
@@ -193,6 +210,12 @@ public class MomentQuery extends SortableRequest {
                 .in(ParameterIn.QUERY)
                 .name("approved")
                 .description("Moment approved.")
+                .implementation(Boolean.class)
+                .required(false))
+            .parameter(parameterBuilder()
+                .in(ParameterIn.QUERY)
+                .name("hasMedia")
+                .description("Filter moments by whether they contain media attachments.")
                 .implementation(Boolean.class)
                 .required(false))
         ;

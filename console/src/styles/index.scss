@@ -5,9 +5,9 @@
         color: var(--ui-color-link);
         cursor: pointer;
         background-color: var(--ui-color-primary-soft);
-        padding: 1px 4px;
+        padding: 1px 6px;
         font-size: 12px;
-        border-radius: 3px;
+        border-radius: var(--ui-radius-sm);
         display: inline-block;
         white-space: nowrap;
 
@@ -24,15 +24,23 @@
         display: none;
       }
 
+      &.halo-moment-editor--toolbar-visible {
+        .editor-header {
+          display: flex;
+          border-bottom: 1px solid var(--ui-color-border);
+          background-color: var(--ui-color-surface-subtle);
+          border-top-left-radius: var(--ui-radius-md);
+          border-top-right-radius: var(--ui-radius-md);
+        }
+      }
+
       .editor-content {
         height: 100%;
         width: 100%;
 
         .ProseMirror {
-          min-height: 10rem;
           overflow: auto;
           outline: none !important;
-          padding: 0 !important;
 
           p {
             &:first-child {
@@ -174,5 +182,58 @@
         }
       }
     }
+  }
+
+  .moment-heatmap__cell,
+  .moment-heatmap__swatch {
+    background-color: var(--ui-color-surface-muted);
+  }
+
+  .moment-heatmap__swatch {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+  }
+
+  .moment-heatmap__cell[data-level="1"],
+  .moment-heatmap__swatch[data-level="1"] {
+    background-color: color-mix(
+      in oklab,
+      var(--ui-color-primary) 26%,
+      var(--ui-color-surface-muted)
+    );
+  }
+
+  .moment-heatmap__cell[data-level="2"],
+  .moment-heatmap__swatch[data-level="2"] {
+    background-color: color-mix(
+      in oklab,
+      var(--ui-color-primary) 52%,
+      var(--ui-color-surface-muted)
+    );
+  }
+
+  .moment-heatmap__cell[data-level="3"],
+  .moment-heatmap__swatch[data-level="3"] {
+    background-color: color-mix(
+      in oklab,
+      var(--ui-color-primary) 78%,
+      var(--ui-color-surface-muted)
+    );
+  }
+
+  .moment-heatmap__cell[data-level="4"],
+  .moment-heatmap__swatch[data-level="4"] {
+    background-color: var(--ui-color-primary);
+  }
+
+  .moment-heatmap__cell--today {
+    border-color: var(--ui-color-foreground) !important;
+  }
+
+  .moment-heatmap__cell--selected {
+    outline: 2px solid var(--ui-color-primary-strong);
+    outline-offset: 1px;
   }
 }

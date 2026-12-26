@@ -7,6 +7,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
@@ -18,6 +22,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import reactor.core.publisher.Mono;
 import run.halo.app.extension.Metadata;
 import run.halo.moments.Moment;
+import run.halo.moments.MomentSummary;
 import run.halo.moments.followup.MomentFollowUpService;
 import run.halo.moments.service.MomentService;
 import run.halo.moments.service.RoleService;
@@ -109,5 +114,56 @@ class UcMomentEndpointTest {
         assertThat(saved.getValue().getSpec().getEmotion()).isNull();
         assertThat(saved.getValue().getSpec().getOwner()).isEqualTo("alice");
         assertThat(saved.getValue().getSpec().getApproved()).isFalse();
+    }
+
+    @Test
+    void summaryScopesStrictlyToCurrentUser() {
+        var service = mock(MomentService.class);
+        var expected = new MomentSummary(2, 1, 0, 1, 0, 1, Map.of("2026-12-26", 2L), List.of());
+        when(service.getSummary(84, ZoneId.of("Asia/Shanghai"), "alice"))
+            .thenReturn(Mono.just(expected));
+
+        var endpoint = new UcMomentEndpoint(service, mock(RoleService.class),
+            mock(MomentFollowUpService.class));
+        var client = WebTestClient.bindToRouterFunction(endpoint.endpoint())
+            .webFilter((exchange, chain) -> chain.filter(exchange).contextWrite(
+                ReactiveSecurityContextHolder.withAuthentication(
+                    new UsernamePasswordAuthenticationToken("alice", ""))))
+            .build();
+
+        client.get().uri("/moments/summary?days=84&timezone=Asia/Shanghai")
+            .exchange()
+            .expectStatus().isOk()
+            .expectBody()
+            .jsonPath("$.total").isEqualTo(2)
+            .jsonPath("$.pendingCount").isEqualTo(1);
+
+        verify(service).getSummary(84, ZoneId.of("Asia/Shanghai"), "alice");
+    }
+
+    @Test
+    void summaryRejectsAnonymousUser() {
+        var endpoint = new UcMomentEndpoint(mock(MomentService.class), mock(RoleService.class),
+            mock(MomentFollowUpService.class));
+        var client = WebTestClient.bindToRouterFunction(endpoint.endpoint()).build();
+
+        client.get().uri("/moments/summary?timezone=Invalid/Zone")
+            .exchange()
+            .expectStatus().isUnauthorized();
+    }
+
+    @Test
+    void summaryRejectsBlankUsername() {
+        var endpoint = new UcMomentEndpoint(mock(MomentService.class), mock(RoleService.class),
+            mock(MomentFollowUpService.class));
+        var client = WebTestClient.bindToRouterFunction(endpoint.endpoint())
+            .webFilter((exchange, chain) -> chain.filter(exchange).contextWrite(
+                ReactiveSecurityContextHolder.withAuthentication(
+                    new UsernamePasswordAuthenticationToken("   ", ""))))
+            .build();
+
+        client.get().uri("/moments/summary")
+            .exchange()
+            .expectStatus().isUnauthorized();
     }
 }
