@@ -113,11 +113,20 @@ const label = computed(() => {
     @update:model-value="pickerValue = $event"
   >
     <template #trigger>
-      <VButton :label="label" variant="ghost" size="sm" :shape="model ? 'round' : 'circle'">
+      <VButton
+        :label="label"
+        :variant="model ? 'soft' : 'ghost'"
+        :color="model ? 'primary' : 'neutral'"
+        size="sm"
+        shape="round"
+      >
         <template #icon>
           <LucideClock />
         </template>
-        <template v-if="model" #default>{{ label }}</template>
+        <template #default>
+          <span v-if="model" class=":uno: tabular-nums">{{ label }}</span>
+          <span v-else class=":uno: hidden sm:inline-block">发布时间</span>
+        </template>
       </VButton>
     </template>
   </VDatePickerDropdown>

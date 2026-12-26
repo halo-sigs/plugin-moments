@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { momentsUcApiClient } from "@/api";
-import { type ListedMoment } from "@/api/generated";
+import type { ListedMoment } from "@/api/generated";
+import type { MomentComposerDraft } from "@/components/MomentEdit.vue";
 import MomentPreview from "@/components/MomentPreview.vue";
 import {
   Dialog,
@@ -9,29 +10,51 @@ import {
   Toast,
   VAvatar,
   VButton,
+  VCard,
   VDropdown,
+  VDropdownDivider,
   VDropdownItem,
   VStatusDot,
+  VTag,
 } from "@halo-dev/components";
 import { utils } from "@halo-dev/ui-shared";
 import { useQueryClient } from "@tanstack/vue-query";
 import { computed, ref } from "vue";
+import LucideLink from "~icons/lucide/link";
+import LucidePencil from "~icons/lucide/pencil";
 import MomentEdit from "./MomentEdit.vue";
 
 const props = withDefaults(
   defineProps<{
     listedMoment: ListedMoment;
     editing?: boolean;
+    selectable?: boolean;
+    selected?: boolean;
   }>(),
   {
     editing: false,
+    selectable: false,
+    selected: false,
   }
 );
+
+const emit = defineEmits<{
+  (event: "remove"): void;
+  (event: "toggle-select", name: string): void;
+  (event: "expand-edit-drawer", draft: MomentComposerDraft): void;
+}>();
 
 const queryClient = useQueryClient();
 
 const editing = ref(props.editing);
+
 const owner = computed(() => props.listedMoment?.owner);
+const momentName = computed(() => props.listedMoment.moment.metadata.name);
+const isPrivate = computed(() => props.listedMoment.moment.spec.visible === "PRIVATE");
+const isPending = computed(() => !props.listedMoment.moment.spec.approved);
+const canPublish = computed(() => utils.permission.has(["uc:plugin:moments:publish"]));
+const canDelete = computed(() => utils.permission.has(["uc:plugin:moments:delete"]));
+const canShowPermalink = computed(() => !isPrivate.value && !isPending.value);
 
 const deleteMoment = () => {
   Dialog.warning({
@@ -41,102 +64,167 @@ const deleteMoment = () => {
     onConfirm: async () => {
       try {
         await momentsUcApiClient.moment.deleteMyMoment({
-          name: props.listedMoment.moment.metadata.name,
+          name: momentName.value,
         });
 
         Toast.success("删除成功");
-
-        queryClient.invalidateQueries(["plugin:moments:list"]);
+        queryClient.invalidateQueries({ queryKey: ["plugin:moments:list"] });
+        queryClient.invalidateQueries({ queryKey: ["plugin:moments:uc:summary"] });
+        queryClient.invalidateQueries({ queryKey: ["moments-tags"] });
+        emit("remove");
       } catch (error) {
-        console.error("Failed to delete comment", error);
+        console.error("Failed to delete moment", error);
       }
     },
   });
 };
 
+const handleCopyLink = async () => {
+  const permalink = props.listedMoment.moment.status?.permalink || `/moments/${momentName.value}`;
+  const fullUrl = new URL(permalink, window.location.origin).toString();
+  try {
+    await navigator.clipboard.writeText(fullUrl);
+    Toast.success("已复制前台链接");
+  } catch {
+    Toast.info(`前台链接：${permalink}`);
+  }
+};
+
 const onUpdated = () => {
   editing.value = false;
 };
+
+const handleExpandEditDrawer = (draft: MomentComposerDraft) => {
+  editing.value = false;
+  emit("expand-edit-drawer", draft);
+};
 </script>
+
 <template>
-  <div>
-    <div class=":uno: preview py-6 border-t border-border bg-surface shrink relative">
-      <div class=":uno: flex gap-3 items-start">
+  <VCard
+    hoverable
+    overflow="visible"
+    class=":uno: preview group transition-colors"
+    :class="selected ? ':uno: !border-primary bg-primary-soft/20' : ''"
+  >
+    <div class=":uno: flex gap-3 items-start justify-between">
+      <div class=":uno: flex gap-2.5 min-w-0 items-center">
+        <input
+          v-if="selectable && canDelete"
+          type="checkbox"
+          :checked="selected"
+          aria-label="选择此瞬间"
+          class=":uno: accent-primary shrink-0 size-4 cursor-pointer"
+          @change="emit('toggle-select', momentName)"
+        />
         <VAvatar
           :alt="owner?.displayName"
           :src="owner?.avatar"
-          size="md"
+          size="sm"
           circle
-          class=":uno: flex-none"
-        ></VAvatar>
-        <div class=":uno: flex-1 shrink min-w-0">
-          <div class=":uno: flex items-center justify-between">
-            <div class=":uno: flex items-center space-x-3">
-              <div>
-                <b> {{ owner?.displayName }} </b>
-              </div>
-              <div
-                v-if="listedMoment?.moment.spec.visible == 'PRIVATE'"
-                v-tooltip="{
-                  content: '私有访问',
-                }"
-              >
-                <IconEyeOff class=":uno: text-control-xs text-foreground-muted" />
-              </div>
-              <div>
-                <VStatusDot
-                  v-show="!listedMoment?.moment.spec.approved"
-                  class=":uno: mr-2 cursor-default"
-                  color="info"
-                  animate
-                  text="审核中"
-                  label="请等待管理员审核通过"
-                />
-              </div>
-            </div>
-            <div class=":uno: flex items-center">
-              <div class=":uno: text-control-xs text-foreground-muted mr-2 cursor-default">
-                <span
-                  v-tooltip="{
-                    content: utils.date.format(listedMoment.moment.spec.releaseTime),
-                  }"
-                >
-                  {{ utils.date.timeAgo(listedMoment.moment.spec.releaseTime) }}
-                </span>
-              </div>
-              <HasPermission
-                :permissions="['uc:plugin:moments:publish', 'uc:plugin:moments:delete']"
-              >
-                <VDropdown placement="bottom-end">
-                  <VButton size="sm" variant="ghost" shape="circle" label="更多操作">
-                    <template #icon>
-                      <IconMore />
-                    </template>
-                  </VButton>
-                  <template #popper>
-                    <HasPermission :permissions="['uc:plugin:moments:publish']">
-                      <VDropdownItem @click="editing = true"> 编辑 </VDropdownItem>
-                    </HasPermission>
-                    <HasPermission :permissions="['uc:plugin:moments:delete']">
-                      <VDropdownItem type="danger" @click="deleteMoment"> 删除 </VDropdownItem>
-                    </HasPermission>
-                  </template>
-                </VDropdown>
-              </HasPermission>
-            </div>
+          class=":uno: shrink-0"
+        />
+        <div class=":uno: min-w-0">
+          <div class=":uno: flex flex-wrap gap-2 items-center">
+            <span class=":uno: text-control-md text-foreground font-semibold truncate">
+              {{ owner?.displayName }}
+            </span>
+            <VTag v-if="editing" size="sm" color="primary" variant="soft">编辑中</VTag>
           </div>
-
-          <div class=":uno: mt-3">
-            <MomentEdit
-              v-if="editing"
-              :moment="listedMoment.moment"
-              @update="onUpdated"
-              @cancel="editing = false"
-            ></MomentEdit>
-            <MomentPreview v-else uc :moment="listedMoment" @switch-edit-mode="editing = true" />
+          <div
+            class=":uno: text-control-xs text-foreground-muted flex flex-wrap gap-x-2 gap-y-0.5 items-center"
+          >
+            <span
+              v-tooltip="{
+                content: utils.date.format(listedMoment.moment.spec.releaseTime),
+              }"
+              class=":uno: cursor-default"
+            >
+              {{ utils.date.timeAgo(listedMoment.moment.spec.releaseTime) }}
+            </span>
+            <VStatusDot
+              v-if="isPending"
+              v-tooltip="{ content: '正在等待管理员审核通过，审核通过后将对外展示' }"
+              color="warning"
+              animate
+              text="审核中"
+              class=":uno: cursor-default"
+            />
+            <VTag v-if="isPrivate" size="sm" variant="soft">
+              <template #leftIcon>
+                <IconEyeOff />
+              </template>
+              私有
+            </VTag>
           </div>
         </div>
       </div>
+
+      <div class=":uno: flex shrink-0 gap-0.5 items-center">
+        <VButton
+          v-if="canPublish"
+          size="xs"
+          :variant="editing ? 'soft' : 'ghost'"
+          :color="editing ? 'primary' : 'neutral'"
+          shape="circle"
+          :label="editing ? '收起原位编辑' : '原位编辑（也可双击正文）'"
+          @click="editing = !editing"
+        >
+          <template #icon>
+            <LucidePencil />
+          </template>
+        </VButton>
+        <VButton
+          v-if="canShowPermalink"
+          size="xs"
+          variant="ghost"
+          shape="circle"
+          label="复制前台链接"
+          @click="handleCopyLink"
+        >
+          <template #icon>
+            <LucideLink />
+          </template>
+        </VButton>
+        <HasPermission :permissions="['uc:plugin:moments:publish', 'uc:plugin:moments:delete']">
+          <VDropdown placement="bottom-end">
+            <VButton size="xs" variant="ghost" shape="circle" label="更多操作">
+              <template #icon>
+                <IconMore />
+              </template>
+            </VButton>
+            <template #popper>
+              <HasPermission :permissions="['uc:plugin:moments:publish']">
+                <VDropdownItem @click="editing = true">原位编辑</VDropdownItem>
+              </HasPermission>
+              <VDropdownItem v-if="canShowPermalink" @click="handleCopyLink">
+                复制前台链接
+              </VDropdownItem>
+              <HasPermission :permissions="['uc:plugin:moments:delete']">
+                <VDropdownDivider v-if="canPublish || canShowPermalink" />
+                <VDropdownItem type="danger" @click="deleteMoment">删除</VDropdownItem>
+              </HasPermission>
+            </template>
+          </VDropdown>
+        </HasPermission>
+      </div>
     </div>
-  </div>
+
+    <div class=":uno: mt-3">
+      <MomentEdit
+        v-if="editing"
+        :moment="listedMoment.moment"
+        autofocus="end"
+        @update="onUpdated"
+        @cancel="editing = false"
+        @expand-drawer="handleExpandEditDrawer"
+      />
+      <MomentPreview
+        v-else
+        uc
+        :moment="listedMoment"
+        @switch-edit-mode="canPublish && (editing = true)"
+      />
+    </div>
+  </VCard>
 </template>

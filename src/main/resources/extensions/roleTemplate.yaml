@@ -14,7 +14,7 @@ rules:
     resources: ["moments"]
     verbs: ["get", "list"]
   - apiGroups: ["console.api.moment.halo.run"]
-    resources: ["moments", "tags"]
+    resources: ["moments", "moments/summary", "tags"]
     verbs: ["get", "list"]
 ---
 apiVersion: v1alpha1
@@ -54,7 +54,7 @@ metadata:
       ["uc:plugin:moments:publish"]
 rules:
   - apiGroups: ["uc.api.moment.halo.run"]
-    resources: ["moments", "tags"]
+    resources: ["moments", "moments/summary", "tags"]
     verbs: ["get", "list", "create", "update"]
   - apiGroups: ["uc.api.moment.halo.run"]
     resources: ["moments/follow-ups"]

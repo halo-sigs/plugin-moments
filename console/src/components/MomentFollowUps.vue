@@ -1,23 +1,36 @@
 <script setup lang="ts">
+import { momentsConsoleApiClient, momentsUcApiClient } from "@/api";
 import type { Moment, MomentFollowUp } from "@/api/generated";
-import { VButton } from "@halo-dev/components";
+import { Toast, VButton, VSpace } from "@halo-dev/components";
 import { stores, utils } from "@halo-dev/ui-shared";
 import { useQueryClient } from "@tanstack/vue-query";
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import Sprout from "~icons/lucide/sprout";
-import FollowUpEditor from "./FollowUpEditor.vue";
 
 const props = defineProps<{ moment: Moment; uc: boolean }>();
 const userStore = stores.currentUser();
 const queryClient = useQueryClient();
-const editing = ref(false);
+
+const composerOpen = ref(false);
+const draftContent = ref("");
+const saving = ref(false);
+const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const followUps = ref<MomentFollowUp[]>(props.moment.spec.followUps || []);
-const canAppend = computed(
-  () =>
-    userStore.currentUser?.user.metadata.name === props.moment.spec.owner &&
-    !props.moment.metadata.deletionTimestamp &&
-    utils.permission.has([props.uc ? "uc:plugin:moments:publish" : "plugin:moments:manage"])
+
+const canAppend = computed(() => {
+  const isOwner = userStore.currentUser?.user.metadata.name === props.moment.spec.owner;
+  const isActive = !props.moment.metadata.deletionTimestamp;
+  const hasPermission = utils.permission.has([
+    props.uc ? "uc:plugin:moments:publish" : "plugin:moments:manage",
+  ]);
+  return isOwner && isActive && hasPermission;
+});
+
+const trimmedDraft = computed(() => draftContent.value.trim());
+const canSubmit = computed(
+  () => Boolean(trimmedDraft.value) && trimmedDraft.value.length <= 1000 && !saving.value
 );
+
 watch(
   () => props.moment,
   (moment) => {
@@ -25,54 +38,149 @@ watch(
   }
 );
 
-function onSaved(moment: Moment) {
-  followUps.value = moment.spec.followUps || [];
-  queryClient.invalidateQueries({ queryKey: ["plugin:moments:list"] });
+async function openComposer() {
+  composerOpen.value = true;
+  await nextTick();
+  textareaRef.value?.focus();
 }
+
+function closeComposer() {
+  if (saving.value) {
+    return;
+  }
+  composerOpen.value = false;
+  draftContent.value = "";
+}
+
+async function submitFollowUp() {
+  if (!canSubmit.value) {
+    return;
+  }
+  saving.value = true;
+  try {
+    const params = {
+      name: props.moment.metadata.name,
+      followUpRequest: { content: trimmedDraft.value },
+    };
+    const { data } = props.uc
+      ? await momentsUcApiClient.moment.appendMyMomentFollowUp(params)
+      : await momentsConsoleApiClient.moment.appendMomentFollowUp(params);
+    followUps.value = data.spec.followUps || [];
+    draftContent.value = "";
+    composerOpen.value = false;
+    queryClient.invalidateQueries({ queryKey: ["plugin:moments:list"] });
+    queryClient.invalidateQueries({ queryKey: ["plugin:moments:summary"] });
+    queryClient.invalidateQueries({ queryKey: ["plugin:moments:uc:summary"] });
+    Toast.success(data.spec.approved === false ? "后续已追加，等待审核" : "后续已追加");
+  } catch (error) {
+    console.error("Failed to append moment follow-up", error);
+  } finally {
+    saving.value = false;
+  }
+}
+
+function handleKeydown(event: KeyboardEvent) {
+  if (event.isComposing) {
+    return;
+  }
+  if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+    event.preventDefault();
+    submitFollowUp();
+    return;
+  }
+  if (event.key === "Escape") {
+    event.preventDefault();
+    closeComposer();
+  }
+}
+
+defineExpose({
+  openComposer,
+});
 </script>
 
 <template>
-  <section v-if="followUps.length || canAppend" class=":uno: mt-4" aria-label="后续" @dblclick.stop>
-    <div v-if="followUps.length" class=":uno: border-primary/30 border-l-2 pl-3.5">
+  <section
+    v-if="followUps.length || canAppend"
+    class=":uno: mt-3.5"
+    aria-label="后续"
+    @dblclick.stop
+  >
+    <div v-if="followUps.length" class=":uno: pl-3.5 border-l-2 border-primary/35">
       <h3
-        class=":uno: m-0 mb-3 flex items-center gap-1.5 text-control-xs font-medium text-primary-strong"
+        class=":uno: text-control-xs text-primary-strong font-medium m-0 mb-2.5 flex gap-1.5 items-center"
       >
-        <Sprout class=":uno: size-3.5 shrink-0" aria-hidden="true" />后续
+        <Sprout class=":uno: shrink-0 size-3.5" aria-hidden="true" />
+        后续（{{ followUps.length }}）
       </h3>
-      <ol class=":uno: m-0 list-none space-y-3.5 p-0">
+      <ol class=":uno: m-0 p-0 list-none space-y-3">
         <li v-for="followUp in followUps" :key="followUp.id">
           <time
-            class=":uno: text-control-xs text-foreground-muted"
+            class=":uno: text-control-xs text-foreground-muted tabular-nums"
             :datetime="followUp.createdAt"
             :title="utils.date.format(followUp.createdAt)"
-            >{{ utils.date.format(followUp.createdAt, "YYYY-MM-DD HH:mm") }}</time
           >
+            {{ utils.date.format(followUp.createdAt, "YYYY-MM-DD HH:mm") }}
+          </time>
           <p
-            class=":uno: mt-1 mb-0 text-control-md leading-[1.8] whitespace-pre-wrap text-foreground-secondary break-anywhere"
+            class=":uno: text-control-md text-foreground-secondary leading-[1.75] mb-0 mt-1 whitespace-pre-wrap break-anywhere"
           >
             {{ followUp.content }}
           </p>
         </li>
       </ol>
     </div>
+
+    <div
+      v-if="composerOpen && canAppend"
+      class=":uno: mt-2.5 p-3 border border-border rounded-base bg-surface-subtle"
+    >
+      <div
+        class=":uno: border border-input rounded-base bg-surface transition-all focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25"
+      >
+        <textarea
+          ref="textareaRef"
+          v-model="draftContent"
+          :disabled="saving"
+          maxlength="1000"
+          rows="3"
+          placeholder="补充这条瞬间的最新进展或说明…（⌘/Ctrl + Enter 提交）"
+          class=":uno: text-control-md text-foreground px-3 py-2 border-none bg-transparent w-full block resize-y placeholder:text-foreground-muted focus:outline-hidden"
+          @keydown="handleKeydown"
+        />
+      </div>
+      <div class=":uno: mt-2 flex flex-wrap gap-2 items-center justify-between">
+        <span class=":uno: text-control-xs text-foreground-muted tabular-nums">
+          保留原内容并记录追加时间 · {{ draftContent.length }}/1000
+        </span>
+        <VSpace spacing="xs">
+          <VButton size="xs" variant="ghost" :disabled="saving" @click="closeComposer">
+            取消
+          </VButton>
+          <VButton
+            size="xs"
+            color="primary"
+            :disabled="!canSubmit"
+            :loading="saving"
+            @click="submitFollowUp"
+          >
+            追加后续
+          </VButton>
+        </VSpace>
+      </div>
+    </div>
+
     <VButton
-      v-if="canAppend && followUps.length < 100"
+      v-else-if="canAppend && followUps.length < 100"
       class=":uno: mt-2"
-      size="sm"
+      size="xs"
       variant="ghost"
-      @click="editing = true"
+      @click="openComposer"
     >
       <template #icon>
         <Sprout aria-hidden="true" />
       </template>
       添加后续
     </VButton>
-    <FollowUpEditor
-      v-if="editing && canAppend"
-      :moment="moment"
-      :uc="uc"
-      @saved="onSaved"
-      @close="editing = false"
-    />
   </section>
 </template>

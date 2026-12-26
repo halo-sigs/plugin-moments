@@ -6,7 +6,10 @@ import static org.springdoc.core.fn.builders.parameter.Builder.parameterBuilder;
 import static org.springdoc.core.fn.builders.requestbody.Builder.requestBodyBuilder;
 
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import java.time.DateTimeException;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import lombok.AllArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 import org.springdoc.core.fn.builders.schema.Builder;
@@ -68,6 +71,27 @@ public class MomentEndpoint implements CustomEndpoint {
                     );
                 MomentQuery.buildParameters(builder);
             })
+            .GET("moments/summary", this::getSummary,
+                builder -> builder.operationId("GetMomentsSummary")
+                    .description("Get aggregated console summary for moments.")
+                    .tag(tag)
+                    .parameter(parameterBuilder()
+                        .name("days")
+                        .in(ParameterIn.QUERY)
+                        .description("Number of trailing days for daily activity counts (1-366).")
+                        .required(false)
+                        .implementation(Integer.class)
+                    )
+                    .parameter(parameterBuilder()
+                        .name("timezone")
+                        .in(ParameterIn.QUERY)
+                        .description("IANA time zone identifier for grouping daily counts.")
+                        .required(false)
+                        .implementation(String.class)
+                    )
+                    .response(responseBuilder()
+                        .implementation(MomentSummary.class)
+                    ))
             .GET("moments/{name}", this::getMoment,
                 builder -> builder.operationId("GetMoment")
                     .description("Get a moment by name.")
@@ -127,6 +151,35 @@ public class MomentEndpoint implements CustomEndpoint {
         var name = request.pathVariable("name");
         return momentService.findMomentByName(name)
             .flatMap(moment -> ServerResponse.ok().bodyValue(moment));
+    }
+
+    private Mono<ServerResponse> getSummary(ServerRequest request) {
+        var days = parseDays(request.queryParam("days").orElse(null));
+        var zoneId = parseZoneId(request.queryParam("timezone").orElse(null));
+        return momentService.getSummary(days, zoneId)
+            .flatMap(summary -> ServerResponse.ok().bodyValue(summary));
+    }
+
+    private int parseDays(String rawDays) {
+        if (StringUtils.isBlank(rawDays)) {
+            return 84;
+        }
+        try {
+            return Math.min(Math.max(Integer.parseInt(rawDays.trim()), 1), 366);
+        } catch (NumberFormatException ignored) {
+            return 84;
+        }
+    }
+
+    private ZoneId parseZoneId(String rawTimezone) {
+        if (StringUtils.isBlank(rawTimezone)) {
+            return ZoneOffset.UTC;
+        }
+        try {
+            return ZoneId.of(rawTimezone.trim());
+        } catch (DateTimeException ignored) {
+            return ZoneOffset.UTC;
+        }
     }
 
     @Override

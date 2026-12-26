@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import type { ListedMoment } from "@/api/generated";
 import ShikiDirective from "@/plugin-supports/shiki/directive";
+import { resolveMediaGridColumns } from "@/utils/moment-insights";
 import {
   IconArrowLeft,
   IconArrowRight,
@@ -9,7 +10,6 @@ import {
   VButton,
 } from "@halo-dev/components";
 import { utils } from "@halo-dev/ui-shared";
-import { useQueryClient } from "@tanstack/vue-query";
 import { computed, inject, ref } from "vue";
 import LucideFileAudio from "~icons/lucide/file-audio";
 import LucideFileVideo from "~icons/lucide/file-video";
@@ -17,10 +17,18 @@ import EmotionAttachment from "./EmotionAttachment.vue";
 import MomentFollowUps from "./MomentFollowUps.vue";
 import PreviewDetailModal from "./PreviewDetailModal.vue";
 
-const props = defineProps<{
-  moment: ListedMoment;
-  uc: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    moment: ListedMoment;
+    uc: boolean;
+    commentsOpen?: boolean;
+    hideFooter?: boolean;
+  }>(),
+  {
+    commentsOpen: false,
+    hideFooter: false,
+  }
+);
 
 const { updateTagQuery } = inject("tag") as {
   tag: string;
@@ -29,23 +37,19 @@ const { updateTagQuery } = inject("tag") as {
 
 const emit = defineEmits<{
   (event: "switchEditMode"): void;
+  (event: "toggleComments"): void;
 }>();
-
-const queryClient = useQueryClient();
 
 const vLazy = {
   mounted: (el: HTMLElement) => {
-    // iframe
     const iframes = el.querySelectorAll("iframe");
     iframes.forEach((iframe) => {
       iframe.loading = "lazy";
     });
-    // 图片
     const imgs = el.querySelectorAll<HTMLImageElement>("img,image");
     imgs.forEach((img: HTMLImageElement) => {
       img.loading = "lazy";
     });
-    // 视频，音频
     const medium = el.querySelectorAll<HTMLMediaElement>("video,audio");
     medium.forEach((media: HTMLMediaElement) => {
       media.autoplay = false;
@@ -62,21 +66,30 @@ const vTag = {
         event.preventDefault();
         const tagName = node.textContent;
         if (tagName) {
-          updateTagQuery(node.textContent || "");
+          updateTagQuery(tagName);
         }
       });
     }
   },
 };
 
-const mediums = ref(props.moment.moment.spec.content.medium || []);
+const mediums = computed(() => props.moment.moment.spec.content.medium || []);
+const mediaGridColumns = computed(() => resolveMediaGridColumns(mediums.value.length));
 const detailVisible = ref<boolean>(false);
 const selectedIndex = ref<number>(0);
+
 const selectedMedia = computed(() => {
-  if (mediums.value.length == 0) {
+  if (mediums.value.length === 0) {
     return undefined;
   }
   return mediums.value[selectedIndex.value];
+});
+
+const previewTitle = computed(() => {
+  if (mediums.value.length <= 1) {
+    return "预览";
+  }
+  return `预览 (${selectedIndex.value + 1} / ${mediums.value.length})`;
 });
 
 const handleSwitchEdit = () => {
@@ -88,47 +101,44 @@ const handleClickMedium = (index: number) => {
   detailVisible.value = true;
 };
 
+const handlePrevMedia = () => {
+  if (mediums.value.length <= 1) {
+    return;
+  }
+  selectedIndex.value = (selectedIndex.value + mediums.value.length - 1) % mediums.value.length;
+};
+
+const handleNextMedia = () => {
+  if (mediums.value.length <= 1) {
+    return;
+  }
+  selectedIndex.value = (selectedIndex.value + 1) % mediums.value.length;
+};
+
 const getExtname = (type?: string) => {
   if (!type) {
     return "";
   }
   const ext = type.split("/");
-  if (ext.length > 1) {
-    if (ext) return ext[1].toLowerCase();
+  if (ext.length > 1 && ext[1]) {
+    return ext[1].toLowerCase();
   }
   return "";
 };
 
-const commentText = computed(() => {
+const pendingCommentsCount = computed(() => {
   const { totalComment, approvedComment } = props.moment.stats || {};
-
-  let text = totalComment || "0";
-
-  const pendingComments = (totalComment || 0) - (approvedComment || 0);
-
-  if (pendingComments > 0) {
-    text += `（${pendingComments} 条待审核）`;
-  }
-  return text;
+  return Math.max(0, (totalComment || 0) - (approvedComment || 0));
 });
 
-const commentListVisible = ref(false);
-const commentSubjectRefKey = `moment.halo.run/Moment/${props.moment.moment.metadata.name}`;
-
-function onCommentListClose() {
-  commentListVisible.value = false;
-
-  queryClient.invalidateQueries({
-    queryKey: ["plugin:moments:list"],
-  });
-}
+const totalCommentCount = computed(() => props.moment.stats?.totalComment || 0);
 
 function handleOpenCommentList() {
   if (props.uc) {
     window.open(`/moments/${props.moment.moment.metadata.name}`, "_blank");
     return;
   }
-  commentListVisible.value = true;
+  emit("toggleComments");
 }
 
 defineOptions({
@@ -141,77 +151,87 @@ defineOptions({
   <PreviewDetailModal
     v-if="detailVisible && selectedMedia"
     :media="selectedMedia"
+    :title="previewTitle"
+    @prev="handlePrevMedia"
+    @next="handleNextMedia"
     @close="detailVisible = false"
   >
-    <template #actions>
-      <VButton
-        size="sm"
-        variant="ghost"
-        shape="circle"
-        label="上一项"
-        @click="selectedIndex = (selectedIndex + mediums.length - 1) % mediums.length"
-      >
+    <template v-if="mediums.length > 1" #actions>
+      <VButton size="sm" variant="ghost" shape="circle" label="上一项" @click="handlePrevMedia">
         <template #icon>
           <IconArrowLeft />
         </template>
       </VButton>
-      <VButton
-        size="sm"
-        variant="ghost"
-        shape="circle"
-        label="下一项"
-        @click="selectedIndex = (selectedIndex + 1) % mediums.length"
-      >
+      <VButton size="sm" variant="ghost" shape="circle" label="下一项" @click="handleNextMedia">
         <template #icon>
           <IconArrowRight />
         </template>
       </VButton>
     </template>
   </PreviewDetailModal>
-  <div class=":uno: relative overflow-hidden" @dblclick="handleSwitchEdit">
+
+  <div class=":uno: min-w-0 relative" @dblclick="handleSwitchEdit">
     <div
       v-lazy
       v-tag
       v-shiki
-      class=":uno: halo-content halo-content-sm moment-preview-html"
+      class=":uno: halo-content halo-content-sm moment-preview-html overflow-x-auto"
       v-html="moment.moment.spec.content.html"
     ></div>
 
-    <div
-      v-if="!!moment.moment.spec.content.medium && moment.moment.spec.content.medium.length > 0"
-      class=":uno: img-box pt-2 flex"
-    >
-      <ul class=":uno: gap-1.5 grid grid-cols-3 w-full !pl-0 sm:w-1/2" role="list">
+    <div v-if="mediums.length > 0" class=":uno: img-box pt-2.5 flex" @dblclick.stop>
+      <ul
+        class=":uno: m-0 p-0 list-none gap-2 grid w-full"
+        :class="
+          mediaGridColumns === 1
+            ? ':uno: max-w-sm grid-cols-1'
+            : mediaGridColumns === 2
+              ? ':uno: max-w-md grid-cols-2'
+              : ':uno: max-w-lg grid-cols-3'
+        "
+        role="list"
+      >
         <li
-          v-for="(media, index) in moment.moment.spec.content.medium"
-          :key="index"
-          class=":uno: border border-border rounded-md inline-block cursor-pointer overflow-hidden"
+          v-for="(media, index) in mediums"
+          :key="`${media.url}-${index}`"
+          class=":uno: border border-border rounded-base bg-surface-muted cursor-pointer transition-all overflow-hidden hover:border-border-strong"
         >
-          <div class=":uno: aspect-square" @click="handleClickMedium(index)">
-            <template v-if="media.type == 'PHOTO'">
+          <div
+            :class="
+              mediaGridColumns === 1
+                ? ':uno: aspect-video max-h-72'
+                : mediaGridColumns === 2
+                  ? ':uno: aspect-[4/3]'
+                  : ':uno: aspect-square'
+            "
+            @click="handleClickMedium(index)"
+          >
+            <template v-if="media.type === 'PHOTO'">
               <img
-                :src="utils.attachment.getThumbnailUrl(media.url!, 'S')"
+                :src="
+                  utils.attachment.getThumbnailUrl(media.url!, mediaGridColumns === 1 ? 'M' : 'S')
+                "
                 class=":uno: size-full object-cover"
                 loading="lazy"
               />
             </template>
-            <template v-else-if="media.type == 'VIDEO'">
+            <template v-else-if="media.type === 'VIDEO'">
               <div
-                class=":uno: bg-surface-muted flex flex-col size-full items-center justify-center space-y-1"
+                class=":uno: text-foreground-secondary bg-surface-muted flex flex-col gap-1.5 size-full items-center justify-center"
               >
-                <LucideFileVideo />
-                <span class=":uno: text-control-xs text-foreground-muted">
-                  {{ getExtname(media.originType) }}
+                <LucideFileVideo class=":uno: size-6" />
+                <span class=":uno: text-control-xs text-foreground-muted uppercase">
+                  {{ getExtname(media.originType) || "VIDEO" }}
                 </span>
               </div>
             </template>
-            <template v-else-if="media.type == 'AUDIO'">
+            <template v-else-if="media.type === 'AUDIO'">
               <div
-                class=":uno: bg-surface-muted flex flex-col size-full items-center justify-center space-y-1"
+                class=":uno: text-foreground-secondary bg-surface-muted flex flex-col gap-1.5 size-full items-center justify-center"
               >
-                <LucideFileAudio />
-                <span class=":uno: text-control-xs text-foreground-muted">
-                  {{ getExtname(media.originType) }}
+                <LucideFileAudio class=":uno: size-6" />
+                <span class=":uno: text-control-xs text-foreground-muted uppercase">
+                  {{ getExtname(media.originType) || "AUDIO" }}
                 </span>
               </div>
             </template>
@@ -220,32 +240,33 @@ defineOptions({
       </ul>
     </div>
 
-    <EmotionAttachment :value="moment.moment.spec.emotion" />
+    <EmotionAttachment :value="moment.moment.spec.emotion" @dblclick.stop />
 
     <MomentFollowUps :moment="moment.moment" :uc="uc" />
 
-    <div class=":uno: mt-4 flex gap-3 items-center">
-      <div class=":uno: text-foreground-secondary inline-flex gap-1 items-center">
-        <IconThumbUpLine />
-        <span class=":uno: text-control-md">{{ moment.stats.upvote }}</span>
+    <div v-if="!hideFooter" class=":uno: mt-3.5 flex gap-3 items-center" @dblclick.stop>
+      <div class=":uno: text-control-sm text-foreground-secondary inline-flex gap-1 items-center">
+        <IconThumbUpLine class=":uno: size-4" />
+        <span class=":uno: tabular-nums">{{ moment.stats.upvote || 0 }}</span>
       </div>
       <VButton
         size="sm"
-        variant="ghost"
-        :label="uc ? '在新窗口查看评论' : '查看评论'"
+        :variant="commentsOpen ? 'soft' : 'ghost'"
+        :color="commentsOpen ? 'primary' : 'neutral'"
+        :label="uc ? '在新窗口查看评论' : commentsOpen ? '收起评论' : '展开评论'"
         @click="handleOpenCommentList"
       >
         <template #icon>
           <IconMessage />
         </template>
-        {{ commentText }}
+        <span class=":uno: tabular-nums">{{ totalCommentCount }}</span>
+        <span
+          v-if="pendingCommentsCount > 0"
+          class=":uno: text-control-xs text-warning-strong ml-1"
+        >
+          （{{ pendingCommentsCount }} 待审）
+        </span>
       </VButton>
     </div>
-
-    <SubjectQueryCommentListModal
-      v-if="commentListVisible && !uc"
-      :subject-ref-key="commentSubjectRefKey"
-      @close="onCommentListClose"
-    />
   </div>
 </template>

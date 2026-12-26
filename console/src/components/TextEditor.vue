@@ -12,19 +12,25 @@ import {
 import { utils, type PluginModule } from "@halo-dev/ui-shared";
 import type { UseQueryReturnType } from "@tanstack/vue-query";
 import type { AxiosRequestConfig } from "axios";
-import { onMounted, ref, shallowRef, watch } from "vue";
+import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 
 const props = withDefaults(
   defineProps<{
     html?: string;
     raw?: string;
     isEmpty?: boolean;
+    showToolbar?: boolean;
+    autofocus?: boolean | "start" | "end";
+    minHeight?: "compact" | "default" | "tall";
     tagQueryFetch: (props: useTagQueryFetchProps) => UseQueryReturnType<unknown, unknown>;
   }>(),
   {
     html: "",
     raw: "",
     isEmpty: true,
+    showToolbar: false,
+    autofocus: false,
+    minHeight: "default",
   }
 );
 
@@ -46,6 +52,7 @@ const customExtensions = [
 ];
 
 const isInitialized = ref(false);
+let isUnmounted = false;
 
 /**
  * Halo may need to expose all active plugin modules. This is a temporary workaround.
@@ -100,12 +107,16 @@ onMounted(async () => {
     extensionsFromPlugins.push(...extensions);
   }
 
+  if (isUnmounted) {
+    return;
+  }
+
   editor.value = new VueEditor({
     content: props.raw,
     extensions: [
       ExtensionsKit.configure({
         placeholder: {
-          placeholder: "有什么想说的吗...",
+          placeholder: "记录此刻的想法… 输入 # 添加标签",
         },
         image: {
           uploadImage: handleUpload,
@@ -122,17 +133,24 @@ onMounted(async () => {
         customExtensions: [...customExtensions, ...extensionsFromPlugins],
       }),
     ],
-    autofocus: "end",
+    autofocus: props.autofocus,
     onUpdate: () => {
-      emit("update:raw", editor.value?.getHTML() + "");
-      emit("update:html", editor.value?.getHTML() + "");
+      const nextHtml = editor.value?.getHTML() || "";
+      emit("update:raw", nextHtml);
+      emit("update:html", nextHtml);
       emit("update:isEmpty", editor.value?.isEmpty);
-      emit("update", editor.value?.getHTML() + "");
+      emit("update", nextHtml);
     },
     onCreate: () => {
       isInitialized.value = true;
+      emit("update:isEmpty", editor.value?.isEmpty);
     },
   });
+});
+
+onBeforeUnmount(() => {
+  isUnmounted = true;
+  editor.value?.destroy();
 });
 
 async function handleUpload(file: File, options?: AxiosRequestConfig) {
@@ -144,7 +162,8 @@ async function handleUpload(file: File, options?: AxiosRequestConfig) {
       options
     );
     return data;
-  } else if (utils.permission.has(["uc:attachments:manage"])) {
+  }
+  if (utils.permission.has(["uc:attachments:manage"])) {
     const { data } = await ucApiClient.storage.attachment.uploadAttachmentForUc(
       {
         file,
@@ -152,24 +171,55 @@ async function handleUpload(file: File, options?: AxiosRequestConfig) {
       options
     );
     return data;
-  } else {
-    throw new Error("Permission denied");
   }
+  throw new Error("Permission denied");
 }
 
 watch(
   () => props.raw,
   () => {
-    if (props.raw !== editor.value?.getHTML()) {
-      editor.value?.commands.setContent(props.raw);
+    if (!editor.value) {
+      return;
+    }
+    const nextRaw = props.raw ?? "";
+    if (nextRaw !== editor.value.getHTML()) {
+      editor.value.commands.setContent(nextRaw);
+      emit("update:isEmpty", editor.value.isEmpty);
     }
   }
 );
+
+function focus() {
+  editor.value?.commands.focus("end");
+}
+
+function triggerTagSuggestion() {
+  if (!editor.value) {
+    return;
+  }
+  editor.value.chain().focus().insertContent("#").run();
+}
+
+defineExpose({
+  focus,
+  triggerTagSuggestion,
+});
 </script>
+
 <template>
-  <div class=":uno: halo-moment-editor relative">
+  <div
+    class=":uno: halo-moment-editor relative"
+    :class="[
+      showToolbar ? ':uno: halo-moment-editor--toolbar-visible' : '',
+      minHeight === 'tall'
+        ? ':uno: halo-moment-editor--tall'
+        : minHeight === 'compact'
+          ? ':uno: halo-moment-editor--compact'
+          : '',
+    ]"
+  >
     <VLoading v-if="!isInitialized" />
-    <RichTextEditor v-else-if="editor" :editor="editor" locale="zh-CN"> </RichTextEditor>
+    <RichTextEditor v-else-if="editor" :editor="editor" locale="zh-CN" />
   </div>
 </template>
 
@@ -177,8 +227,16 @@ watch(
 @layer halo-plugins.PluginMoments {
   .halo-moment-editor {
     .ProseMirror {
-      padding-bottom: 2rem !important;
-      padding-top: 2rem !important;
+      padding: 0.75rem 0.875rem !important;
+      min-height: 6.5rem;
+    }
+
+    &.halo-moment-editor--compact .ProseMirror {
+      min-height: 5.25rem;
+    }
+
+    &.halo-moment-editor--tall .ProseMirror {
+      min-height: 15rem;
     }
   }
 }
