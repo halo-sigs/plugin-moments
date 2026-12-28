@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 import run.halo.app.core.extension.User;
 import run.halo.app.extension.ReactiveExtensionClient;
+import run.halo.app.extension.Ref;
 import run.halo.app.infra.ExternalUrlSupplier;
 import run.halo.app.search.HaloDocument;
 import run.halo.moments.Moment;
@@ -37,6 +38,7 @@ public class DocumentConverter implements Converter<Moment, Mono<HaloDocument>> 
         var haloDoc = new HaloDocument();
         var momentContent = moment.getSpec().getContent();
         haloDoc.setMetadataName(moment.getMetadata().getName());
+        haloDoc.setResourceRef(Ref.of(moment));
         haloDoc.setType(MOMENT_DOCUMENT_TYPE);
         haloDoc.setId(haloDocId(moment));
         haloDoc.setDescription(momentContent.getHtml());

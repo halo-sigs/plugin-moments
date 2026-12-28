@@ -4,6 +4,8 @@ import static org.springframework.web.reactive.function.server.RequestPredicates
 import static org.springframework.web.reactive.function.server.RouterFunctions.route;
 import static run.halo.app.theme.router.PageUrlUtils.totalPage;
 
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -16,9 +18,13 @@ import org.springframework.web.reactive.function.server.RouterFunction;
 import org.springframework.web.reactive.function.server.ServerRequest;
 import org.springframework.web.reactive.function.server.ServerResponse;
 import org.springframework.web.util.UriComponentsBuilder;
+import org.springframework.web.util.UriUtils;
 import reactor.core.publisher.Mono;
+import run.halo.app.extension.Ref;
+import run.halo.app.localization.ResourcePresentationService;
 import run.halo.app.plugin.ReactiveSettingFetcher;
 import run.halo.app.theme.TemplateNameResolver;
+import run.halo.app.theme.router.ModelConst;
 import run.halo.app.theme.router.PageUrlUtils;
 import run.halo.app.theme.router.UrlContextListResult;
 import run.halo.moments.finders.MomentFinder;
@@ -45,6 +51,8 @@ public class MomentRouter {
 
     private final TemplateNameResolver templateNameResolver;
 
+    private final ResourcePresentationService presentationService;
+
     @Bean
     RouterFunction<ServerResponse> momentRouterFunction() {
         return route(GET("/moments").or(GET("/moments/page/{page:\\d+}")), handlerFunction())
@@ -54,9 +62,11 @@ public class MomentRouter {
     private HandlerFunction<ServerResponse> handlerMomentDefault() {
         return request -> {
             String momentName = request.pathVariable("momentName");
-            var model = Map.of("moment", momentFinder.get(momentName),
-                ModelConst.TEMPLATE_ID, "moment",
-                "title", getMomentTitle());
+            var model = new HashMap<String, Object>();
+            model.put("moment", momentFinder.get(momentName));
+            model.put(ModelConst.TEMPLATE_ID, "moment");
+            model.put(ModelConst.RESOURCE_REFERENCE, Ref.of(momentName, Moment.GVK));
+            model.put("title", getMomentTitle());
             return templateNameResolver.resolveTemplateNameOrDefault(request.exchange(), "moment")
                 .flatMap(templateName -> ServerResponse.ok().render(templateName, model));
         };
@@ -75,7 +85,7 @@ public class MomentRouter {
 
     Mono<String> getMomentTitle() {
         return this.settingFetcher.get("base")
-            .map(setting -> setting.get("title").asText("瞬间"))
+            .map(setting -> setting.path("title").asText("瞬间"))
             .defaultIfEmpty("瞬间");
     }
 
@@ -87,25 +97,39 @@ public class MomentRouter {
         int pageNum = pageNumInPathVariable(request);
         String tag = tagPathQueryParam(request);
         return this.settingFetcher.get("base")
-            .map(item -> item.get("pageSize").asInt(10))
+            .map(item -> item.path("pageSize").asInt(10))
             .defaultIfEmpty(10)
             .flatMap(pageSize -> momentFinder.listByTag(pageNum, pageSize, tag)
-                .map(list -> new UrlContextListResult.Builder<MomentVo>()
-                    .listResult(list)
-                    .nextUrl(appendTagParamIfPresent(
-                        PageUrlUtils.nextPageUrl(path, totalPage(list)), tagVal)
-                    )
-                    .prevUrl(appendTagParamIfPresent(PageUrlUtils.prevPageUrl(path), tagVal))
-                    .build()
-                )
+                .flatMap(list -> {
+                    var nextUrl = appendTagParamIfPresent(
+                        PageUrlUtils.nextPageUrl(path, totalPage(list)), tagVal);
+                    var prevUrl = appendTagParamIfPresent(PageUrlUtils.prevPageUrl(path), tagVal);
+                    return Mono.zip(localizePageUrl(nextUrl), localizePageUrl(prevUrl))
+                        .map(urls -> new UrlContextListResult.Builder<MomentVo>()
+                            .listResult(list)
+                            .nextUrl(urls.getT1())
+                            .prevUrl(urls.getT2())
+                            .build());
+                })
             );
     }
 
+    private Mono<String> localizePageUrl(String url) {
+        if (StringUtils.isBlank(url)) {
+            return Mono.just("");
+        }
+        return presentationService.presentUrl(url).defaultIfEmpty(url);
+    }
+
     String appendTagParamIfPresent(String uriString, String tagValue) {
+        if (StringUtils.isBlank(uriString)) {
+            return "";
+        }
         return UriComponentsBuilder.fromUriString(uriString)
-            .queryParamIfPresent(TAG_PARAM, Optional.ofNullable(tagValue))
-            .build()
-            .toString();
+            .queryParamIfPresent(TAG_PARAM, Optional.ofNullable(tagValue)
+                .map(value -> UriUtils.encodeQueryParam(value, StandardCharsets.UTF_8)))
+            .build(true)
+            .toUriString();
     }
 
     private int pageNumInPathVariable(ServerRequest request) {

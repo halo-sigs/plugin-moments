@@ -2,6 +2,8 @@ package run.halo.moments;
 
 import static io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
@@ -12,6 +14,7 @@ import lombok.EqualsAndHashCode;
 import lombok.ToString;
 import run.halo.app.extension.AbstractExtension;
 import run.halo.app.extension.GVK;
+import run.halo.app.extension.GroupVersionKind;
 
 @GVK(group = "moment.halo.run", version = "v1alpha1", kind = "Moment",
     plural = "moments", singular = "moment")
@@ -19,6 +22,7 @@ import run.halo.app.extension.GVK;
 @EqualsAndHashCode(callSuper = true)
 @ToString(callSuper = true)
 public class Moment extends AbstractExtension {
+    public static final GroupVersionKind GVK = GroupVersionKind.fromExtension(Moment.class);
     public static final String REQUIRE_SYNC_ON_STARTUP_INDEX_NAME = "requireSyncOnStartup";
 
     @Schema(requiredMode = REQUIRED)
@@ -67,6 +71,7 @@ public class Moment extends AbstractExtension {
         @Schema(requiredMode = REQUIRED, description = "Plain-text follow-up", maxLength = 1000)
         private String content;
 
+        @JsonFormat(shape = JsonFormat.Shape.STRING)
         @Schema(requiredMode = REQUIRED, description = "Server-recorded time of the follow-up")
         private Instant createdAt;
     }
@@ -96,6 +101,9 @@ public class Moment extends AbstractExtension {
         private long observedVersion;
 
         private String permalink;
+
+        @Schema(description = "Plain-text excerpt derived from moment content")
+        private String excerpt;
     }
 
     @Data
@@ -163,10 +171,12 @@ public class Moment extends AbstractExtension {
         }
     }
 
+    @JsonIgnore
     public boolean isApproved() {
         return Boolean.TRUE.equals(this.getSpec().getApproved());
     }
 
+    @JsonIgnore
     public boolean isPubliclyVisible() {
         return MomentVisible.PUBLIC.equals(this.getSpec().getVisible());
     }
