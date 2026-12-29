@@ -2,23 +2,45 @@
   .moments-content {
     a {
       &.tag {
-        color: var(--ui-color-link);
+        color: var(--ui-color-primary-strong);
         cursor: pointer;
         background-color: var(--ui-color-primary-soft);
-        padding: 1px 6px;
-        font-size: 12px;
-        border-radius: var(--ui-radius-sm);
-        display: inline-block;
+        padding: 1px 7px;
+        margin: 0 2px;
+        font-size: 12.5px;
+        font-weight: 500;
+        line-height: 1.45;
+        border-radius: 5px;
+        display: inline-flex;
+        align-items: center;
+        gap: 1px;
         white-space: nowrap;
+        text-decoration: none !important;
+        transition: background-color 0.14s ease;
 
         &::before {
           content: "#";
+          font-weight: 500;
+          opacity: 0.65;
+        }
+
+        &:hover {
+          background-color: color-mix(in oklab, var(--ui-color-primary) 20%, transparent);
         }
       }
     }
 
     .halo-moment-editor {
       box-sizing: border-box;
+      border-top-left-radius: var(--ui-radius);
+      border-top-right-radius: var(--ui-radius);
+
+      .halo-rich-text-editor,
+      .editor-entry,
+      .editor-main {
+        border-top-left-radius: var(--ui-radius);
+        border-top-right-radius: var(--ui-radius);
+      }
 
       .editor-header {
         display: none;
@@ -29,8 +51,20 @@
           display: flex;
           border-bottom: 1px solid var(--ui-color-border);
           background-color: var(--ui-color-surface-subtle);
-          border-top-left-radius: var(--ui-radius-md);
-          border-top-right-radius: var(--ui-radius-md);
+          border-top-left-radius: var(--ui-radius);
+          border-top-right-radius: var(--ui-radius);
+        }
+
+        .editor-entry,
+        .editor-main {
+          border-top-left-radius: 0;
+          border-top-right-radius: 0;
+        }
+      }
+
+      @media (max-width: 639px) {
+        .halo-editor-block-drag-handle {
+          display: none !important;
         }
       }
 
@@ -184,9 +218,35 @@
     }
   }
 
+  .tippy-box[data-theme~="moment-tag-popover"] {
+    background-color: transparent !important;
+    box-shadow: none !important;
+    border: none !important;
+
+    .tippy-content {
+      padding: 0 !important;
+    }
+  }
+
+  .moment-tag-search {
+    .formkit-outer {
+      width: 100% !important;
+      max-width: none !important;
+      margin-bottom: 0 !important;
+    }
+  }
+
   .moment-heatmap__cell,
   .moment-heatmap__swatch {
     background-color: var(--ui-color-surface-muted);
+  }
+
+  .moment-heatmap__cell {
+    position: relative;
+
+    &:hover {
+      z-index: 3;
+    }
   }
 
   .moment-heatmap__swatch {
@@ -228,12 +288,113 @@
     background-color: var(--ui-color-primary);
   }
 
-  .moment-heatmap__cell--today {
-    border-color: var(--ui-color-foreground) !important;
+  .moment-heatmap__cell--today::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 4px;
+    height: 4px;
+    border-radius: 9999px;
+    background-color: var(--ui-color-foreground);
+    opacity: 0.72;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+
+  .moment-heatmap__cell--today[data-level="3"]::after,
+  .moment-heatmap__cell--today[data-level="4"]::after {
+    background-color: var(--ui-color-surface);
+    opacity: 0.95;
+  }
+
+  .moment-heatmap__cell--in-range,
+  .moment-heatmap__cell--preview {
+    border-color: var(--ui-color-primary);
+  }
+
+  .moment-heatmap__cell--in-range[data-level="0"],
+  .moment-heatmap__cell--preview[data-level="0"] {
+    background-color: color-mix(in oklab, var(--ui-color-primary) 16%, var(--ui-color-surface));
+  }
+
+  .moment-heatmap__cell--preview:not(.moment-heatmap__cell--in-range) {
+    border-style: dashed;
   }
 
   .moment-heatmap__cell--selected {
-    outline: 2px solid var(--ui-color-primary-strong);
-    outline-offset: 1px;
+    border-color: var(--ui-color-primary-strong);
+    box-shadow: 0 0 0 1px var(--ui-color-primary-strong);
+    z-index: 2;
+  }
+
+  .moment-yearly__tile--in-range {
+    border-color: var(--ui-color-primary) !important;
+    background-color: var(--ui-color-primary-soft) !important;
+  }
+
+  .moment-yearly__tile--preview:not(.moment-yearly__tile--in-range) {
+    border-color: var(--ui-color-primary) !important;
+    border-style: dashed !important;
+    background-color: color-mix(
+      in oklab,
+      var(--ui-color-primary-soft) 65%,
+      var(--ui-color-surface)
+    ) !important;
+  }
+
+  .moment-yearly__tile--selected {
+    border-color: var(--ui-color-primary-strong) !important;
+    box-shadow: 0 0 0 1px var(--ui-color-primary-strong);
+    background-color: color-mix(
+      in oklab,
+      var(--ui-color-primary) 16%,
+      var(--ui-color-surface)
+    ) !important;
+  }
+
+  .moment-inline-comments {
+    background: linear-gradient(
+      180deg,
+      var(--ui-color-surface-subtle) 0%,
+      var(--ui-color-surface) 44px
+    );
+  }
+
+  .moment-comment-thread--pending {
+    background: linear-gradient(
+      90deg,
+      color-mix(in oklab, var(--ui-color-warning-soft) 92%, transparent) 0%,
+      color-mix(in oklab, var(--ui-color-warning-soft) 30%, transparent) 100%
+    );
+    box-shadow: inset 3px 0 0 var(--ui-color-warning);
+  }
+
+  .moment-comment-reply:hover {
+    background-color: color-mix(in oklab, var(--ui-color-surface-muted) 65%, transparent);
+  }
+
+  .moment-comment-reply--pending {
+    background-color: color-mix(in oklab, var(--ui-color-warning-soft) 92%, transparent);
+    box-shadow: inset 2px 0 0 var(--ui-color-warning);
+  }
+
+  .moment-comment-actions {
+    opacity: 0;
+    transition: opacity 0.14s ease;
+  }
+
+  .moment-comment-primary:hover .moment-comment-actions,
+  .moment-comment-primary:focus-within .moment-comment-actions,
+  .moment-comment-reply:hover .moment-comment-actions,
+  .moment-comment-reply:focus-within .moment-comment-actions,
+  .moment-comment-actions--visible {
+    opacity: 1;
+  }
+
+  @media (hover: none) {
+    .moment-comment-actions {
+      opacity: 1;
+    }
   }
 }

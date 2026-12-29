@@ -13,8 +13,12 @@ function formatDate(date: Date) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+function formatTime(date: Date) {
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 function formatDateTime(date: Date) {
-  return `${formatDate(date)}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return `${formatDate(date)}T${formatTime(date)}`;
 }
 
 function parseLocalDateTime(value: string) {
@@ -38,10 +42,13 @@ function parseLocalDateTime(value: string) {
 
 const open = ref(false);
 const today = ref(formatDate(new Date()));
+const currentTime = ref(formatTime(new Date()));
 let timer: ReturnType<typeof setInterval> | undefined;
 
-function updateToday() {
-  today.value = formatDate(new Date());
+function updateNow() {
+  const now = new Date();
+  today.value = formatDate(now);
+  currentTime.value = formatTime(now);
 }
 
 function stopTimer() {
@@ -53,9 +60,9 @@ function stopTimer() {
 
 function syncTimer(value: boolean) {
   stopTimer();
-  updateToday();
+  updateNow();
   if (value) {
-    timer = setInterval(updateToday, 1000);
+    timer = setInterval(updateNow, 1000);
   }
 }
 
@@ -66,11 +73,14 @@ const isDateDisabled = (date: string) => date > today.value;
 
 const pickerValue = computed<string | undefined>({
   get() {
-    return formatDateTime(model.value ?? new Date());
+    if (!model.value) {
+      return undefined;
+    }
+    return formatDateTime(model.value);
   },
   set(value) {
     if (!value) {
-      model.value = new Date();
+      model.value = null;
       return;
     }
 
@@ -103,6 +113,8 @@ const label = computed(() => {
     locale="zh-CN"
     :hour-cycle="24"
     :model-value="pickerValue"
+    :default-picker-value="today"
+    :default-time="currentTime"
     :max-value="today"
     :is-date-disabled="isDateDisabled"
     panel-label="选择发布时间"

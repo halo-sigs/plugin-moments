@@ -167,7 +167,7 @@ const handleExpandEditDrawer = (draft: MomentComposerDraft) => {
           :variant="editing ? 'soft' : 'ghost'"
           :color="editing ? 'primary' : 'neutral'"
           shape="circle"
-          :label="editing ? '收起原位编辑' : '原位编辑（也可双击正文）'"
+          :label="editing ? '收起编辑' : '编辑（也可双击正文）'"
           @click="editing = !editing"
         >
           <template #icon>
@@ -195,7 +195,7 @@ const handleExpandEditDrawer = (draft: MomentComposerDraft) => {
             </VButton>
             <template #popper>
               <HasPermission :permissions="['uc:plugin:moments:publish']">
-                <VDropdownItem @click="editing = true">原位编辑</VDropdownItem>
+                <VDropdownItem @click="editing = true">编辑</VDropdownItem>
               </HasPermission>
               <VDropdownItem v-if="canShowPermalink" @click="handleCopyLink">
                 复制前台链接

@@ -56,6 +56,41 @@ test("buildHeatmapWeeks generates 12 columns ending on today with accurate level
   assert.equal(resolveHeatmapLevel(5), 4);
 });
 
+test("buildHeatmapRows orders 84 days horizontally left-to-right across 7 rows of 12", () => {
+  const { buildHeatmapRows } = loadInsightsUtils();
+  const today = new Date(2026, 11, 28); // 2026-12-28
+  const rows = buildHeatmapRows(
+    {
+      "2026-12-28": 4,
+      "2026-12-27": 2,
+    },
+    84,
+    12,
+    today
+  );
+
+  assert.equal(rows.length, 7);
+  assert.equal(
+    rows.reduce((sum, row) => sum + row.days.length, 0),
+    84
+  );
+
+  // Consecutive horizontal cells advance by +1 day left-to-right
+  assert.equal(rows[0].days[0].date, "2026-10-06");
+  assert.equal(rows[0].days[1].date, "2026-10-07");
+  assert.equal(rows[0].days[2].date, "2026-10-08");
+  assert.equal(rows[0].monthLabel, "10月");
+
+  const lastRow = rows[rows.length - 1];
+  assert.equal(lastRow.days[lastRow.days.length - 2].date, "2026-12-27");
+  assert.equal(lastRow.days[lastRow.days.length - 1].date, "2026-12-28");
+  assert.equal(lastRow.days[lastRow.days.length - 1].isToday, true);
+  assert.equal(lastRow.days[lastRow.days.length - 1].level, 3);
+
+  const labels = rows.map((row) => row.monthLabel).filter(Boolean);
+  assert.deepEqual(labels, ["10月", "11月", "12月"]);
+});
+
 test("buildTagTree aggregates slash-delimited tags and supports filtering", () => {
   const { buildTagTree } = loadInsightsUtils();
   const stats = [
@@ -92,4 +127,38 @@ test("resolveMediaGridColumns picks balanced layouts for 1 to 9 items", () => {
   assert.equal(resolveMediaGridColumns(4), 2);
   assert.equal(resolveMediaGridColumns(5), 3);
   assert.equal(resolveMediaGridColumns(9), 3);
+});
+
+test("yearly month stats and month range dates handle multi-month and leap year spans", () => {
+  const {
+    buildYearlyMonthStats,
+    resolveMonthRangeDates,
+    resolvePeriodEndDate,
+    formatLocalDateKey,
+  } = loadInsightsUtils();
+
+  const stats = buildYearlyMonthStats(2026, {
+    "2026-03-02": 2,
+    "2026-03-18": 3,
+    "2026-12-28": 1,
+    "2025-03-01": 9,
+  });
+  assert.equal(stats.length, 12);
+  assert.equal(stats[2].month, 3);
+  assert.equal(stats[2].count, 5);
+  assert.equal(stats[2].ratio, 1);
+  assert.equal(stats[11].count, 1);
+  assert.equal(stats[11].ratio, 0.2);
+
+  assert.deepEqual(resolveMonthRangeDates(2024, 2, 2), {
+    start: "2024-02-01",
+    end: "2024-02-29",
+  });
+  assert.deepEqual(resolveMonthRangeDates(2026, 6, 3), {
+    start: "2026-03-01",
+    end: "2026-06-30",
+  });
+
+  const prevEnd = resolvePeriodEndDate(12, -1, new Date(2026, 11, 28));
+  assert.equal(formatLocalDateKey(prevEnd), "2026-10-05");
 });

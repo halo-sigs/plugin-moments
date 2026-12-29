@@ -2,15 +2,19 @@
 import { fetchMomentsSummary, momentsConsoleApiClient, momentsCoreApiClient } from "@/api";
 import type { ListedMoment } from "@/api/generated";
 import MomentEdit, { type MomentComposerDraft } from "@/components/MomentEdit.vue";
-import MomentInsightsSidebar from "@/components/MomentInsightsSidebar.vue";
+import MomentInsightsSidebar, {
+  type HeatmapDateRange,
+} from "@/components/MomentInsightsSidebar.vue";
 import MomentItem from "@/components/MomentItem.vue";
 import { usePluginShikiScriptLoader } from "@/plugin-supports/shiki/use-plugin-shiki-script-loader";
+import { formatLocalDateKey, isLeapYear, resolvePeriodEndDate } from "@/utils/moment-insights";
 import {
   Dialog,
   IconDeleteBin,
   IconExternalLinkLine,
   IconEye,
   IconEyeOff,
+  IconImageAddLine,
   Toast,
   VButton,
   VCard,
@@ -24,7 +28,6 @@ import {
   VPageHeader,
   VPageShell,
   VPagination,
-  VScrollArea,
   VSegmentedControl,
   VTag,
   type DateRangeValue,
@@ -69,6 +72,9 @@ const hasNext = ref(false);
 const momentsRangeTime = ref<DateRangeValue>();
 const selectedDate = ref<string | undefined>(undefined);
 const selectedNames = ref<string[]>([]);
+const rhythmMode = ref<"daily" | "yearly">("daily");
+const rhythmPeriodOffset = ref(0);
+const rhythmYear = ref(new Date().getFullYear());
 
 // On-demand magnification drawers (editing/comments stay inline by default)
 const topComposerRef = ref<{ reset?: () => void } | null>(null);
@@ -124,16 +130,6 @@ const endDate = computed(() => {
   return utils.date.dayjs(endTime).endOf("day").toISOString();
 });
 
-const recent7DaysActive = computed(() => {
-  if (selectedDate.value || !momentsRangeTime.value) {
-    return false;
-  }
-  const expected = dateRangePreset(6);
-  return (
-    momentsRangeTime.value.start === expected.start && momentsRangeTime.value.end === expected.end
-  );
-});
-
 const queryApproved = computed<boolean | undefined>(() => {
   if (statusFilter.value === "pending") {
     return false;
@@ -154,19 +150,57 @@ const queryVisible = computed<"PUBLIC" | "PRIVATE" | undefined>(() => {
   return undefined;
 });
 
+const summaryWindowParams = computed(() => {
+  if (rhythmMode.value === "yearly") {
+    const year = rhythmYear.value;
+    return {
+      days: isLeapYear(year) ? 366 : 365,
+      endDate: `${year}-12-31`,
+    };
+  }
+  if (rhythmPeriodOffset.value === 0) {
+    return {
+      days: 84,
+      endDate: undefined,
+    };
+  }
+  return {
+    days: 84,
+    endDate: formatLocalDateKey(resolvePeriodEndDate(12, rhythmPeriodOffset.value)),
+  };
+});
+
+const activeHeatmapRange = computed<HeatmapDateRange | undefined>(() => {
+  if (selectedDate.value) {
+    return {
+      start: selectedDate.value,
+      end: selectedDate.value,
+    };
+  }
+  if (momentsRangeTime.value?.start && momentsRangeTime.value?.end) {
+    return {
+      start: momentsRangeTime.value.start,
+      end: momentsRangeTime.value.end,
+    };
+  }
+  return undefined;
+});
+
 const {
   data: summary,
   isLoading: isSummaryLoading,
   refetch: refetchSummary,
 } = useQuery({
-  queryKey: ["plugin:moments:summary", clientTimezone],
+  queryKey: ["plugin:moments:summary", clientTimezone, summaryWindowParams],
   queryFn: async () => {
     const { data } = await fetchMomentsSummary({
-      days: 84,
+      days: summaryWindowParams.value.days,
       timezone: clientTimezone,
+      endDate: summaryWindowParams.value.endDate,
     });
     return data;
   },
+  keepPreviousData: true,
   refetchOnWindowFocus: false,
 });
 
@@ -234,7 +268,14 @@ const dateRangeSummary = computed(() => {
   if (!momentsRangeTime.value?.start) {
     return undefined;
   }
-  return `${momentsRangeTime.value.start} ~ ${momentsRangeTime.value.end ?? "…"}`;
+  const { start, end } = momentsRangeTime.value;
+  if (!end) {
+    return `${start} ~ …`;
+  }
+  if (start.slice(0, 4) === end.slice(0, 4)) {
+    return `${start} ~ ${end.slice(5)}`;
+  }
+  return `${start} ~ ${end}`;
 });
 
 const hasDateFilter = computed(
@@ -301,10 +342,22 @@ function handleCompactRangeChange(range: DateRangeValue | undefined, close: () =
   }
 }
 
-function handleSelectHeatmapDate(date?: string) {
-  momentsRangeTime.value = undefined;
-  selectedDate.value = date;
-  insightsDrawerVisible.value = false;
+function handleSelectHeatmapRange(range?: HeatmapDateRange) {
+  if (!range) {
+    selectedDate.value = undefined;
+    momentsRangeTime.value = undefined;
+    return;
+  }
+  if (range.start === range.end) {
+    momentsRangeTime.value = undefined;
+    selectedDate.value = range.start;
+    return;
+  }
+  selectedDate.value = undefined;
+  momentsRangeTime.value = {
+    start: range.start,
+    end: range.end,
+  };
 }
 
 function handleSelectTag(nextTag?: string) {
@@ -314,22 +367,10 @@ function handleSelectTag(nextTag?: string) {
 
 function handleToggleHasMedia() {
   hasMediaOnly.value = !hasMediaOnly.value;
-  insightsDrawerVisible.value = false;
-}
-
-function handleToggleRecent7Days() {
-  selectedDate.value = undefined;
-  if (recent7DaysActive.value) {
-    momentsRangeTime.value = undefined;
-  } else {
-    momentsRangeTime.value = dateRangePreset(6);
-  }
-  insightsDrawerVisible.value = false;
 }
 
 function handleSelectStatus(nextStatus: StatusFilter) {
   statusFilter.value = nextStatus;
-  insightsDrawerVisible.value = false;
 }
 
 // Selection & batch actions
@@ -517,7 +558,7 @@ usePluginShikiScriptLoader();
           </HasPermission>
 
           <VCard flush overflow="visible">
-            <template #toolbar>
+            <div class=":uno: px-4 py-3">
               <VListToolbar
                 :selectable="canManage"
                 :selected-count="selectedNames.length"
@@ -532,7 +573,7 @@ usePluginShikiScriptLoader();
                 @refresh="refreshAll"
               >
                 <template #search>
-                  <SearchInput v-model="keyword" placeholder="搜索正文、标签或作者…" />
+                  <SearchInput v-model="keyword" placeholder="搜索瞬间…" />
                 </template>
                 <template #filters>
                   <VFilterBarItem
@@ -585,6 +626,74 @@ usePluginShikiScriptLoader();
                       </div>
                     </template>
                   </VFilterBarItem>
+                  <VFilterBarItem
+                    label="媒体"
+                    :active="hasMediaOnly"
+                    :summary="hasMediaOnly ? '含图/音视频' : undefined"
+                    @clear="hasMediaOnly = false"
+                  >
+                    <VButton
+                      v-tooltip="'仅看含图/音视频'"
+                      size="sm"
+                      :variant="hasMediaOnly ? 'soft' : 'ghost'"
+                      :color="hasMediaOnly ? 'primary' : 'neutral'"
+                      @click="handleToggleHasMedia"
+                    >
+                      <template #icon>
+                        <IconImageAddLine />
+                      </template>
+                      <span>含媒体</span>
+                    </VButton>
+                    <template #panel="{ close }">
+                      <div class=":uno: p-1.5 flex flex-col gap-0.5">
+                        <button
+                          type="button"
+                          class=":uno: text-control-sm px-2.5 py-2 rounded-base flex gap-2 w-full cursor-pointer transition-colors items-center justify-between"
+                          :class="
+                            !hasMediaOnly
+                              ? ':uno: bg-primary-soft text-primary font-medium'
+                              : ':uno: text-foreground hover:bg-surface-hover'
+                          "
+                          @click="
+                            hasMediaOnly = false;
+                            close();
+                          "
+                        >
+                          <span class=":uno: flex gap-2 items-center">
+                            <LucideCheck
+                              class=":uno: shrink-0 size-3.5"
+                              :class="!hasMediaOnly ? ':uno: opacity-100' : ':uno: opacity-0'"
+                            />
+                            <span>全部内容</span>
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          class=":uno: text-control-sm px-2.5 py-2 rounded-base flex gap-2 w-full cursor-pointer transition-colors items-center justify-between"
+                          :class="
+                            hasMediaOnly
+                              ? ':uno: bg-primary-soft text-primary font-medium'
+                              : ':uno: text-foreground hover:bg-surface-hover'
+                          "
+                          @click="
+                            hasMediaOnly = true;
+                            close();
+                          "
+                        >
+                          <span class=":uno: flex gap-2 items-center">
+                            <LucideCheck
+                              class=":uno: shrink-0 size-3.5"
+                              :class="hasMediaOnly ? ':uno: opacity-100' : ':uno: opacity-0'"
+                            />
+                            <span>仅含图/音视频</span>
+                          </span>
+                          <span class=":uno: text-control-xs text-foreground-muted tabular-nums">
+                            {{ summary?.mediaCount ?? 0 }}
+                          </span>
+                        </button>
+                      </div>
+                    </template>
+                  </VFilterBarItem>
                   <VFilterDateRangeDropdown
                     v-if="!isCompactViewport"
                     :model-value="momentsRangeTime"
@@ -628,11 +737,11 @@ usePluginShikiScriptLoader();
                   </VFilterBarItem>
                 </template>
               </VListToolbar>
-            </template>
+            </div>
 
             <div
               v-if="hasFilterChips || statusFilter !== 'all'"
-              class=":uno: text-control-xs text-foreground-secondary px-4 py-2 border-t border-border bg-surface-subtle flex flex-wrap gap-2 items-center"
+              class=":uno: text-control-xs text-foreground-secondary px-4 py-2 border-t border-border rounded-b-[inherit] bg-surface-subtle flex flex-wrap gap-2 items-center"
               :class="!hasFilterChips ? ':uno: lg:hidden' : ''"
             >
               <span>当前筛选：</span>
@@ -675,7 +784,7 @@ usePluginShikiScriptLoader();
                 closable
                 @close="momentsRangeTime = undefined"
               >
-                时间范围：{{ dateRangeSummary }}
+                日期：{{ dateRangeSummary }}
               </VTag>
               <VTag
                 v-if="hasMediaOnly"
@@ -739,27 +848,22 @@ usePluginShikiScriptLoader();
           </div>
         </div>
 
-        <!-- Right Sticky Insights Column with Independent Scroll -->
+        <!-- Right Sticky Insights Column (single-viewport, zero outer scroll) -->
         <aside
-          class=":uno: hidden self-start top-4 sticky lg:block"
+          class=":uno: hidden self-start top-4 sticky lg:flex lg:flex-col lg:max-h-[calc(100dvh-7.5rem)]"
           aria-label="记录节奏与标签导航"
         >
-          <VScrollArea overscroll-contain viewport-class=":uno: max-h-[calc(100dvh-7.5rem)] pr-1">
-            <MomentInsightsSidebar
-              :summary="summary"
-              :loading="isSummaryLoading"
-              :selected-tag="tag"
-              :selected-date="selectedDate"
-              :has-media-only="hasMediaOnly"
-              :status-filter="statusFilter"
-              :recent-7-days-active="recent7DaysActive"
-              @select-tag="handleSelectTag"
-              @select-date="handleSelectHeatmapDate"
-              @toggle-has-media="handleToggleHasMedia"
-              @select-status="handleSelectStatus"
-              @toggle-recent-7-days="handleToggleRecent7Days"
-            />
-          </VScrollArea>
+          <MomentInsightsSidebar
+            v-model:rhythm-mode="rhythmMode"
+            v-model:period-offset="rhythmPeriodOffset"
+            v-model:selected-year="rhythmYear"
+            :summary="summary"
+            :loading="isSummaryLoading"
+            :selected-tag="tag"
+            :selected-date-range="activeHeatmapRange"
+            @select-tag="handleSelectTag"
+            @select-date-range="handleSelectHeatmapRange"
+          />
         </aside>
       </div>
     </div>
@@ -811,18 +915,15 @@ usePluginShikiScriptLoader();
       size="min(340px, 90vw)"
     >
       <MomentInsightsSidebar
+        v-model:rhythm-mode="rhythmMode"
+        v-model:period-offset="rhythmPeriodOffset"
+        v-model:selected-year="rhythmYear"
         :summary="summary"
         :loading="isSummaryLoading"
         :selected-tag="tag"
-        :selected-date="selectedDate"
-        :has-media-only="hasMediaOnly"
-        :status-filter="statusFilter"
-        :recent-7-days-active="recent7DaysActive"
+        :selected-date-range="activeHeatmapRange"
         @select-tag="handleSelectTag"
-        @select-date="handleSelectHeatmapDate"
-        @toggle-has-media="handleToggleHasMedia"
-        @select-status="handleSelectStatus"
-        @toggle-recent-7-days="handleToggleRecent7Days"
+        @select-date-range="handleSelectHeatmapRange"
       />
     </VDrawer>
   </VPageShell>

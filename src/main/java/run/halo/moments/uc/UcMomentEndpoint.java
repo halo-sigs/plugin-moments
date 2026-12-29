@@ -7,8 +7,10 @@ import static org.springdoc.core.fn.builders.requestbody.Builder.requestBodyBuil
 
 import java.time.DateTimeException;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
 import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
@@ -97,6 +99,13 @@ public class UcMomentEndpoint implements CustomEndpoint {
                         .name("timezone")
                         .in(ParameterIn.QUERY)
                         .description("IANA time zone identifier for grouping daily counts.")
+                        .required(false)
+                        .implementation(String.class)
+                    )
+                    .parameter(parameterBuilder()
+                        .name("endDate")
+                        .in(ParameterIn.QUERY)
+                        .description("Optional inclusive window end date in YYYY-MM-DD format.")
                         .required(false)
                         .implementation(String.class)
                     )
@@ -274,11 +283,23 @@ public class UcMomentEndpoint implements CustomEndpoint {
     private Mono<ServerResponse> getMySummary(ServerRequest request) {
         var days = parseDays(request.queryParam("days").orElse(null));
         var zoneId = parseZoneId(request.queryParam("timezone").orElse(null));
+        var endDate = parseEndDate(request.queryParam("endDate").orElse(null));
         return getCurrentUser()
             .filter(user -> StringUtils.isNotBlank(user.getName()))
             .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.UNAUTHORIZED)))
-            .flatMap(user -> momentService.getSummary(days, zoneId, user.getName()))
+            .flatMap(user -> momentService.getSummary(days, zoneId, user.getName(), endDate))
             .flatMap(summary -> ServerResponse.ok().bodyValue(summary));
+    }
+
+    private LocalDate parseEndDate(String rawEndDate) {
+        if (StringUtils.isBlank(rawEndDate)) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(rawEndDate.trim());
+        } catch (DateTimeParseException ignored) {
+            return null;
+        }
     }
 
     private int parseDays(String rawDays) {

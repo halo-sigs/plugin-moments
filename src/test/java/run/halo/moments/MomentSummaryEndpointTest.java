@@ -103,21 +103,43 @@ class MomentSummaryEndpointTest {
         var momentService = mock(MomentService.class);
         var followUpService = mock(MomentFollowUpService.class);
         var expected = new MomentSummary(3, 2, 1, 0, 1, 2, Map.of("2026-12-26", 2L), List.of());
-        when(momentService.getSummary(any(Integer.class), any(ZoneId.class)))
+        when(momentService.getSummary(any(Integer.class), any(ZoneId.class), eq(null), any()))
             .thenReturn(Mono.just(expected));
 
         var webClient = WebTestClient.bindToRouterFunction(
             new MomentEndpoint(momentService, followUpService).endpoint()
         ).build();
 
-        webClient.get().uri("/moments/summary?days=500&timezone=Invalid/Zone")
+        webClient.get().uri("/moments/summary?days=500&timezone=Invalid/Zone&endDate=2025-12-31")
             .exchange()
             .expectStatus().isOk()
             .expectBody()
             .jsonPath("$.total").isEqualTo(3)
             .jsonPath("$.mediaCount").isEqualTo(1);
 
-        verify(momentService).getSummary(366, ZoneOffset.UTC);
+        verify(momentService).getSummary(366, ZoneOffset.UTC, null, LocalDate.of(2025, 12, 31));
+    }
+
+    @Test
+    void aggregatesHistoricalEndDateWindowWhilePreservingTotalCounts() {
+        var client = mock(ReactiveExtensionClient.class);
+        var zone = ZoneId.of("Asia/Shanghai");
+
+        var year2025 = createMoment("m-2025", true, Moment.MomentVisible.PUBLIC,
+            LocalDate.of(2025, 6, 15).atTime(10, 0).atZone(zone).toInstant(), Set.of("归档"), false);
+        var year2026 = createMoment("m-2026", true, Moment.MomentVisible.PUBLIC,
+            LocalDate.of(2026, 3, 2).atTime(10, 0).atZone(zone).toInstant(), Set.of("开发"), false);
+
+        when(client.listAll(eq(Moment.class), any(), any()))
+            .thenReturn(Flux.just(year2025, year2026));
+
+        var service = new MomentServiceImpl(client);
+        var summary = service.getSummary(365, zone, null, LocalDate.of(2025, 12, 31)).block();
+
+        assertThat(summary).isNotNull();
+        assertThat(summary.total()).isEqualTo(2L);
+        assertThat(summary.activeDays()).isEqualTo(1L);
+        assertThat(summary.dailyCounts()).containsExactly(Map.entry("2025-06-15", 1L));
     }
 
     @Test

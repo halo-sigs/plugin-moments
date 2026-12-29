@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -120,7 +121,7 @@ class UcMomentEndpointTest {
     void summaryScopesStrictlyToCurrentUser() {
         var service = mock(MomentService.class);
         var expected = new MomentSummary(2, 1, 0, 1, 0, 1, Map.of("2026-12-26", 2L), List.of());
-        when(service.getSummary(84, ZoneId.of("Asia/Shanghai"), "alice"))
+        when(service.getSummary(84, ZoneId.of("Asia/Shanghai"), "alice", LocalDate.of(2025, 12, 31)))
             .thenReturn(Mono.just(expected));
 
         var endpoint = new UcMomentEndpoint(service, mock(RoleService.class),
@@ -131,14 +132,15 @@ class UcMomentEndpointTest {
                     new UsernamePasswordAuthenticationToken("alice", ""))))
             .build();
 
-        client.get().uri("/moments/summary?days=84&timezone=Asia/Shanghai")
+        client.get().uri("/moments/summary?days=84&timezone=Asia/Shanghai&endDate=2025-12-31")
             .exchange()
             .expectStatus().isOk()
             .expectBody()
             .jsonPath("$.total").isEqualTo(2)
             .jsonPath("$.pendingCount").isEqualTo(1);
 
-        verify(service).getSummary(84, ZoneId.of("Asia/Shanghai"), "alice");
+        verify(service).getSummary(84, ZoneId.of("Asia/Shanghai"), "alice",
+            LocalDate.of(2025, 12, 31));
     }
 
     @Test

@@ -8,8 +8,10 @@ import static org.springdoc.core.fn.builders.requestbody.Builder.requestBodyBuil
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import java.time.DateTimeException;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
 import lombok.AllArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 import org.springdoc.core.fn.builders.schema.Builder;
@@ -89,6 +91,13 @@ public class MomentEndpoint implements CustomEndpoint {
                         .required(false)
                         .implementation(String.class)
                     )
+                    .parameter(parameterBuilder()
+                        .name("endDate")
+                        .in(ParameterIn.QUERY)
+                        .description("Optional inclusive window end date in YYYY-MM-DD format.")
+                        .required(false)
+                        .implementation(String.class)
+                    )
                     .response(responseBuilder()
                         .implementation(MomentSummary.class)
                     ))
@@ -156,8 +165,20 @@ public class MomentEndpoint implements CustomEndpoint {
     private Mono<ServerResponse> getSummary(ServerRequest request) {
         var days = parseDays(request.queryParam("days").orElse(null));
         var zoneId = parseZoneId(request.queryParam("timezone").orElse(null));
-        return momentService.getSummary(days, zoneId)
+        var endDate = parseEndDate(request.queryParam("endDate").orElse(null));
+        return momentService.getSummary(days, zoneId, null, endDate)
             .flatMap(summary -> ServerResponse.ok().bodyValue(summary));
+    }
+
+    private LocalDate parseEndDate(String rawEndDate) {
+        if (StringUtils.isBlank(rawEndDate)) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(rawEndDate.trim());
+        } catch (DateTimeParseException ignored) {
+            return null;
+        }
     }
 
     private int parseDays(String rawDays) {

@@ -31,6 +31,7 @@ export interface MomentSummary {
 export interface FetchMomentsSummaryParams {
   days?: number;
   timezone?: string;
+  endDate?: string;
 }
 
 const momentsCoreApiClient = {
@@ -68,6 +69,7 @@ function fetchMomentsSummary(
         ...options?.params,
         days: params?.days,
         timezone: params?.timezone,
+        endDate: params?.endDate,
       },
     }
   );

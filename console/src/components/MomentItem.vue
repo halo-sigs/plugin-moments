@@ -170,153 +170,159 @@ const handleExpandCommentsDrawer = () => {
 
 <template>
   <VCard
+    flush
     hoverable
     overflow="visible"
     class=":uno: preview group transition-colors"
     :class="selected ? ':uno: !border-primary bg-primary-soft/20' : ''"
   >
-    <div class=":uno: flex gap-3 items-start justify-between">
-      <div class=":uno: flex gap-2.5 min-w-0 items-center">
-        <input
-          v-if="selectable && canManage"
-          type="checkbox"
-          :checked="selected"
-          aria-label="选择此瞬间"
-          class=":uno: accent-primary shrink-0 size-4 cursor-pointer"
-          @change="emit('toggle-select', momentName)"
-        />
-        <VAvatar
-          :alt="owner?.displayName"
-          :src="owner?.avatar"
-          size="sm"
-          circle
-          class=":uno: shrink-0"
-        />
-        <div class=":uno: min-w-0">
-          <div class=":uno: flex flex-wrap gap-2 items-center">
-            <span class=":uno: text-control-md text-foreground font-semibold truncate">
-              {{ owner?.displayName }}
-            </span>
-            <VTag v-if="editing" size="sm" color="primary" variant="soft">编辑中</VTag>
-          </div>
-          <div
-            class=":uno: text-control-xs text-foreground-muted flex flex-wrap gap-x-2 gap-y-0.5 items-center"
-          >
-            <span
-              v-tooltip="{
-                content: utils.date.format(listedMoment?.moment.spec.releaseTime),
-              }"
-              class=":uno: cursor-default"
+    <div class=":uno: px-4 py-3">
+      <div class=":uno: flex gap-3 items-start justify-between">
+        <div class=":uno: flex gap-2.5 min-w-0 items-center">
+          <input
+            v-if="selectable && canManage"
+            type="checkbox"
+            :checked="selected"
+            aria-label="选择此瞬间"
+            class=":uno: accent-primary shrink-0 size-4 cursor-pointer"
+            @change="emit('toggle-select', momentName)"
+          />
+          <VAvatar
+            :alt="owner?.displayName"
+            :src="owner?.avatar"
+            size="sm"
+            circle
+            class=":uno: shrink-0"
+          />
+          <div class=":uno: min-w-0">
+            <div class=":uno: flex flex-wrap gap-2 items-center">
+              <span class=":uno: text-control-md text-foreground font-semibold truncate">
+                {{ owner?.displayName }}
+              </span>
+              <VTag v-if="editing" size="sm" color="primary" variant="soft">编辑中</VTag>
+            </div>
+            <div
+              class=":uno: text-control-xs text-foreground-muted flex flex-wrap gap-x-2 gap-y-0.5 items-center"
             >
-              {{ utils.date.timeAgo(listedMoment?.moment.spec.releaseTime) }}
-            </span>
-            <VStatusDot v-if="isPending" color="warning" text="待审核" />
-            <VTag v-if="isPrivate" size="sm" variant="soft">
-              <template #leftIcon>
-                <IconEyeOff />
-              </template>
-              私有
-            </VTag>
+              <span
+                v-tooltip="{
+                  content: utils.date.format(listedMoment?.moment.spec.releaseTime),
+                }"
+                class=":uno: cursor-default"
+              >
+                {{ utils.date.timeAgo(listedMoment?.moment.spec.releaseTime) }}
+              </span>
+              <VStatusDot v-if="isPending" color="warning" text="待审核" />
+              <VTag v-if="isPrivate" size="sm" variant="soft">
+                <template #leftIcon>
+                  <IconEyeOff />
+                </template>
+                私有
+              </VTag>
+            </div>
           </div>
+        </div>
+
+        <div class=":uno: flex shrink-0 gap-0.5 items-center">
+          <VButton
+            v-if="isPending && canManage"
+            size="xs"
+            color="primary"
+            variant="soft"
+            :loading="approving"
+            @click="handleApproved"
+          >
+            <template #icon>
+              <LucideCheck />
+            </template>
+            通过
+          </VButton>
+          <VButton
+            v-if="canManage"
+            size="xs"
+            :variant="editing ? 'soft' : 'ghost'"
+            :color="editing ? 'primary' : 'neutral'"
+            shape="circle"
+            :label="editing ? '收起编辑' : '编辑（也可双击正文）'"
+            @click="editing = !editing"
+          >
+            <template #icon>
+              <LucidePencil />
+            </template>
+          </VButton>
+          <VButton
+            size="xs"
+            variant="ghost"
+            shape="circle"
+            label="复制前台链接"
+            @click="handleCopyLink"
+          >
+            <template #icon>
+              <LucideLink />
+            </template>
+          </VButton>
+          <VDropdown v-permission="['plugin:moments:manage']" placement="bottom-end">
+            <VButton size="xs" variant="ghost" shape="circle" label="更多操作">
+              <template #icon>
+                <IconMore />
+              </template>
+            </VButton>
+            <template #popper>
+              <VDropdownItem v-if="isPending" @click="handleApproved">审核通过</VDropdownItem>
+              <VDropdownItem @click="editing = true">编辑</VDropdownItem>
+              <VDropdownItem @click="handleToggleVisible">
+                {{ isPrivate ? "设为公开可见" : "设为私有访问" }}
+              </VDropdownItem>
+              <VDropdownItem @click="handleCopyLink">复制前台链接</VDropdownItem>
+              <VDropdownDivider />
+              <VDropdownItem type="danger" @click="deleteMoment">删除</VDropdownItem>
+            </template>
+          </VDropdown>
         </div>
       </div>
 
-      <div class=":uno: flex shrink-0 gap-0.5 items-center">
-        <VButton
-          v-if="isPending && canManage"
-          size="xs"
-          color="primary"
-          variant="soft"
-          :loading="approving"
-          @click="handleApproved"
-        >
-          <template #icon>
-            <LucideCheck />
-          </template>
-          通过
-        </VButton>
-        <VButton
-          v-if="canManage"
-          size="xs"
-          :variant="editing ? 'soft' : 'ghost'"
-          :color="editing ? 'primary' : 'neutral'"
-          shape="circle"
-          :label="editing ? '收起原位编辑' : '原位编辑（也可双击正文）'"
-          @click="editing = !editing"
-        >
-          <template #icon>
-            <LucidePencil />
-          </template>
-        </VButton>
-        <VButton
-          size="xs"
-          variant="ghost"
-          shape="circle"
-          label="复制前台链接"
-          @click="handleCopyLink"
-        >
-          <template #icon>
-            <LucideLink />
-          </template>
-        </VButton>
-        <VDropdown v-permission="['plugin:moments:manage']" placement="bottom-end">
-          <VButton size="xs" variant="ghost" shape="circle" label="更多操作">
-            <template #icon>
-              <IconMore />
-            </template>
-          </VButton>
-          <template #popper>
-            <VDropdownItem v-if="isPending" @click="handleApproved">审核通过</VDropdownItem>
-            <VDropdownItem @click="editing = true">原位编辑</VDropdownItem>
-            <VDropdownItem @click="handleToggleVisible">
-              {{ isPrivate ? "设为公开可见" : "设为私有访问" }}
-            </VDropdownItem>
-            <VDropdownItem @click="handleCopyLink">复制前台链接</VDropdownItem>
-            <VDropdownDivider />
-            <VDropdownItem type="danger" @click="deleteMoment">删除</VDropdownItem>
-          </template>
-        </VDropdown>
+      <div class=":uno: mt-3">
+        <MomentEdit
+          v-if="editing"
+          :moment="listedMoment.moment"
+          autofocus="end"
+          @update="onUpdated"
+          @cancel="editing = false"
+          @expand-drawer="handleExpandEditDrawer"
+        />
+        <MomentPreview
+          v-else
+          :uc="false"
+          :moment="listedMoment"
+          :comments-open="commentsExpanded"
+          @switch-edit-mode="canManage && (editing = true)"
+          @toggle-comments="commentsExpanded = !commentsExpanded"
+        />
       </div>
-    </div>
 
-    <div class=":uno: mt-3">
-      <MomentEdit
+      <div
         v-if="editing"
-        :moment="listedMoment.moment"
-        autofocus="end"
-        @update="onUpdated"
-        @cancel="editing = false"
-        @expand-drawer="handleExpandEditDrawer"
-      />
-      <MomentPreview
-        v-else
-        :uc="false"
-        :moment="listedMoment"
-        :comments-open="commentsExpanded"
-        @switch-edit-mode="canManage && (editing = true)"
-        @toggle-comments="commentsExpanded = !commentsExpanded"
-      />
-    </div>
-
-    <div
-      v-if="editing"
-      class=":uno: text-control-xs text-foreground-muted mt-2.5 flex items-center justify-between"
-    >
-      <VButton
-        size="xs"
-        :variant="commentsExpanded ? 'soft' : 'ghost'"
-        :color="commentsExpanded ? 'primary' : 'neutral'"
-        @click="commentsExpanded = !commentsExpanded"
+        class=":uno: text-control-xs text-foreground-muted mt-2.5 flex items-center justify-between"
       >
-        {{
-          commentsExpanded ? "收起下方评论" : `展开评论（${listedMoment.stats?.totalComment || 0}）`
-        }}
-      </VButton>
+        <VButton
+          size="xs"
+          :variant="commentsExpanded ? 'soft' : 'ghost'"
+          :color="commentsExpanded ? 'primary' : 'neutral'"
+          @click="commentsExpanded = !commentsExpanded"
+        >
+          {{
+            commentsExpanded
+              ? "收起下方评论"
+              : `展开评论（${listedMoment.stats?.totalComment || 0}）`
+          }}
+        </VButton>
+      </div>
     </div>
 
     <MomentInlineComments
       v-if="commentsExpanded"
       :moment-name="momentName"
+      :moment-owner-name="listedMoment.moment.spec.owner"
       :subject-ref-key="commentSubjectRefKey"
       @close="commentsExpanded = false"
       @expand-drawer="handleExpandCommentsDrawer"

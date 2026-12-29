@@ -118,11 +118,12 @@ public class MomentServiceImpl implements MomentService {
     }
 
     @Override
-    public Mono<MomentSummary> getSummary(int days, ZoneId zoneId, @Nullable String ownerName) {
+    public Mono<MomentSummary> getSummary(int days, ZoneId zoneId, @Nullable String ownerName,
+        @Nullable LocalDate endDate) {
         var safeDays = Math.min(Math.max(days, 1), 366);
         var effectiveZone = zoneId == null ? ZoneId.of("UTC") : zoneId;
-        var today = LocalDate.now(effectiveZone);
-        var startDay = today.minusDays(safeDays - 1L);
+        var effectiveEndDay = endDate == null ? LocalDate.now(effectiveZone) : endDate;
+        var startDay = effectiveEndDay.minusDays(safeDays - 1L);
         var normalizedOwner = StringUtils.trimToNull(ownerName);
 
         var condition = isNull("metadata.deletionTimestamp");
@@ -138,7 +139,7 @@ public class MomentServiceImpl implements MomentService {
             .filter(moment -> normalizedOwner == null
                 || (moment.getSpec() != null && normalizedOwner.equals(moment.getSpec().getOwner())))
             .collectList()
-            .map(moments -> aggregateSummary(moments, startDay, today, effectiveZone));
+            .map(moments -> aggregateSummary(moments, startDay, effectiveEndDay, effectiveZone));
     }
 
     private MomentSummary aggregateSummary(List<Moment> moments, LocalDate startDay,

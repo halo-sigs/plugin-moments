@@ -197,7 +197,10 @@ function triggerTagSuggestion() {
   if (!editor.value) {
     return;
   }
-  editor.value.chain().focus().insertContent("#").run();
+  const { from } = editor.value.state.selection;
+  const prevChar = from > 1 ? editor.value.state.doc.textBetween(from - 1, from) : "";
+  const prefix = prevChar && !/\s/.test(prevChar) ? " #" : "#";
+  editor.value.chain().focus().insertContent(prefix).run();
 }
 
 defineExpose({
@@ -229,6 +232,12 @@ defineExpose({
     .ProseMirror {
       padding: 0.75rem 0.875rem !important;
       min-height: 6.5rem;
+    }
+
+    @media (min-width: 640px) {
+      .ProseMirror {
+        padding: 0.875rem 1.25rem 0.875rem 4rem !important;
+      }
     }
 
     &.halo-moment-editor--compact .ProseMirror {

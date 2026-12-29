@@ -1,33 +1,24 @@
 <script setup lang="ts">
 import {
-  consoleApiClient,
-  coreApiClient,
-  type ListedComment,
-  type ListedCommentList,
-} from "@halo-dev/api-client";
-import {
-  Dialog,
-  IconClose,
-  IconDeleteBin,
-  IconMessage,
-  IconRefreshLine,
-  Toast,
-  VAvatar,
-  VButton,
-  VLoading,
-  VStatusDot,
-  VTag,
-} from "@halo-dev/components";
+  countPendingInComments,
+  filterCommentsForThread,
+  sortCommentsForThread,
+  type CommentFilterMode,
+} from "@/utils/moment-comments";
+import { consoleApiClient, coreApiClient, type ListedCommentList } from "@halo-dev/api-client";
+import { IconClose, IconRefreshLine, Toast, VButton, VLoading } from "@halo-dev/components";
 import { utils } from "@halo-dev/ui-shared";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
-import { computed, ref } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import LucideCheck from "~icons/lucide/check";
+import LucideLock from "~icons/lucide/lock";
 import LucideMaximize2 from "~icons/lucide/maximize-2";
-import LucideReply from "~icons/lucide/reply";
 import LucideSend from "~icons/lucide/send";
+import MomentCommentThreadItem, { type InlineReplyTarget } from "./MomentCommentThreadItem.vue";
 
 const props = defineProps<{
   momentName: string;
+  momentOwnerName?: string;
   subjectRefKey: string;
 }>();
 
@@ -41,10 +32,15 @@ const queryClient = useQueryClient();
 const canViewComments = computed(() => utils.permission.has(["system:comments:view"]));
 const canManageComments = computed(() => utils.permission.has(["system:comments:manage"]));
 
-const replyTarget = ref<ListedComment | null>(null);
-const draftText = ref("");
-const submitting = ref(false);
-const approvingName = ref<string | null>(null);
+const filterMode = ref<CommentFilterMode>("all");
+const activeReplyTarget = ref<InlineReplyTarget | null>(null);
+const approvingAll = ref(false);
+
+const rootComposerOpen = ref(false);
+const rootDraft = ref("");
+const rootPrivate = ref(false);
+const submittingRoot = ref(false);
+const rootTextareaRef = ref<HTMLTextAreaElement | null>(null);
 
 const {
   data: commentsData,
@@ -58,7 +54,7 @@ const {
     const { data } = await consoleApiClient.content.comment.listComments({
       fieldSelector: [`spec.subjectRef=${props.subjectRefKey}`],
       page: 1,
-      size: 10,
+      size: 20,
       sort: ["metadata.creationTimestamp,desc"],
     });
     return data;
@@ -66,154 +62,222 @@ const {
   refetchOnWindowFocus: false,
 });
 
-const comments = computed(() => commentsData.value?.items ?? []);
+const rawComments = computed(() => commentsData.value?.items ?? []);
 const totalComments = computed(() => commentsData.value?.total ?? 0);
+const pendingSummary = computed(() => countPendingInComments(rawComments.value));
 
-function refreshRelatedQueries() {
+const visibleComments = computed(() => {
+  const sorted = sortCommentsForThread(rawComments.value);
+  return filterCommentsForThread(sorted, filterMode.value);
+});
+
+watch(
+  () => pendingSummary.value.totalPending,
+  (nextTotal) => {
+    if (nextTotal === 0 && filterMode.value === "pending") {
+      filterMode.value = "all";
+    }
+  }
+);
+
+function refreshAllComments() {
   refetch();
+  queryClient.invalidateQueries({
+    queryKey: ["plugin:moments:inline-replies", props.momentName],
+  });
   queryClient.invalidateQueries({ queryKey: ["plugin:moments:list"] });
 }
 
-async function handleApprove(item: ListedComment) {
-  const name = item.comment.metadata.name;
-  if (!name || approvingName.value === name) {
+async function handleApproveAll() {
+  if (approvingAll.value || pendingSummary.value.totalPending === 0) {
     return;
   }
-  approvingName.value = name;
-  try {
-    await coreApiClient.content.comment.patchComment({
-      name,
-      jsonPatchInner: [
-        {
-          op: "add",
-          path: "/spec/approved",
-          value: true,
-        },
-      ],
-    });
-    Toast.success("评论已审核通过");
-    refreshRelatedQueries();
-  } catch (error) {
-    console.error("Failed to approve comment", error);
-  } finally {
-    approvingName.value = null;
-  }
-}
+  approvingAll.value = true;
+  const approvedTime = new Date().toISOString();
 
-function handleDelete(item: ListedComment) {
-  const name = item.comment.metadata.name;
-  if (!name) {
-    return;
-  }
-  Dialog.warning({
-    title: "确定要删除这条评论吗？",
-    description: "删除后将无法恢复，该评论下的回复也会被一并删除。",
-    confirmType: "danger",
-    onConfirm: async () => {
-      try {
-        await coreApiClient.content.comment.deleteComment({ name });
-        Toast.success("评论已删除");
-        if (replyTarget.value?.comment.metadata.name === name) {
-          replyTarget.value = null;
-        }
-        refreshRelatedQueries();
-      } catch (error) {
-        console.error("Failed to delete comment", error);
+  try {
+    const patchTasks: Array<Promise<unknown>> = [];
+
+    for (const item of rawComments.value) {
+      const name = item.comment.metadata.name;
+      if (!item.comment.spec.approved) {
+        patchTasks.push(
+          coreApiClient.content.comment.patchComment({
+            name,
+            jsonPatchInner: [
+              { op: "add", path: "/spec/approved", value: true },
+              { op: "add", path: "/spec/approvedTime", value: approvedTime },
+            ],
+          })
+        );
       }
-    },
-  });
+
+      if ((item.comment.status?.pendingReplyCount ?? 0) > 0) {
+        const { data: replyPage } = await consoleApiClient.content.reply.listReplies({
+          commentName: name,
+          page: 1,
+          size: 200,
+        });
+        for (const replyItem of replyPage.items ?? []) {
+          if (!replyItem.reply.spec.approved) {
+            patchTasks.push(
+              coreApiClient.content.reply.patchReply({
+                name: replyItem.reply.metadata.name,
+                jsonPatchInner: [
+                  { op: "add", path: "/spec/approved", value: true },
+                  { op: "add", path: "/spec/approvedTime", value: approvedTime },
+                ],
+              })
+            );
+          }
+        }
+      }
+    }
+
+    if (patchTasks.length > 0) {
+      await Promise.all(patchTasks);
+      Toast.success("已全部审核通过");
+    }
+    filterMode.value = "all";
+    refreshAllComments();
+  } catch (error) {
+    console.error("Failed to approve all pending comments and replies", error);
+    Toast.error("部分评论审核失败，请刷新后重试");
+  } finally {
+    approvingAll.value = false;
+  }
 }
 
-async function handleSubmit() {
-  const text = draftText.value.trim();
-  if (!text || submitting.value) {
+async function handleOpenRootComposer() {
+  activeReplyTarget.value = null;
+  rootComposerOpen.value = true;
+  await nextTick();
+  rootTextareaRef.value?.focus();
+}
+
+function handleCloseRootComposer() {
+  rootComposerOpen.value = false;
+  rootDraft.value = "";
+  rootPrivate.value = false;
+}
+
+async function handleSubmitRootComment() {
+  const text = rootDraft.value.trim();
+  if (!text || submittingRoot.value) {
     return;
   }
-  submitting.value = true;
+  submittingRoot.value = true;
   try {
-    if (replyTarget.value?.comment.metadata.name) {
-      await consoleApiClient.content.comment.createReply({
-        name: replyTarget.value.comment.metadata.name,
-        replyRequest: {
-          raw: text,
-          content: text,
-          allowNotification: true,
+    await consoleApiClient.content.comment.createComment({
+      commentRequest: {
+        raw: text,
+        content: text,
+        allowNotification: true,
+        hidden: rootPrivate.value,
+        subjectRef: {
+          group: "moment.halo.run",
+          version: "v1alpha1",
+          kind: "Moment",
+          name: props.momentName,
         },
-      });
-      Toast.success("回复成功");
-    } else {
-      await consoleApiClient.content.comment.createComment({
-        commentRequest: {
-          raw: text,
-          content: text,
-          allowNotification: true,
-          subjectRef: {
-            group: "moment.halo.run",
-            version: "v1alpha1",
-            kind: "Moment",
-            name: props.momentName,
-          },
-        },
-      });
-      Toast.success("评论已发布");
-    }
-    draftText.value = "";
-    replyTarget.value = null;
-    refreshRelatedQueries();
+      },
+    });
+    Toast.success("评论已发布");
+    handleCloseRootComposer();
+    refreshAllComments();
   } catch (error) {
-    console.error("Failed to submit comment or reply", error);
+    console.error("Failed to create comment", error);
   } finally {
-    submitting.value = false;
+    submittingRoot.value = false;
   }
 }
 
-function handleInputEnter(event: KeyboardEvent) {
+function handleRootKeydown(event: KeyboardEvent) {
   if (event.isComposing) {
     return;
   }
-  event.preventDefault();
-  handleSubmit();
-}
-
-function resolveAuthorName(item: ListedComment): string {
-  return (
-    item.owner?.displayName ||
-    item.comment.spec.owner?.displayName ||
-    item.comment.spec.owner?.name ||
-    "匿名用户"
-  );
-}
-
-function resolveCommentTime(item: ListedComment): string {
-  const time = item.comment.spec.creationTime || item.comment.metadata.creationTimestamp;
-  return time ? utils.date.timeAgo(time) || "" : "";
-}
-
-function resolveCommentTimeFull(item: ListedComment): string {
-  const time = item.comment.spec.creationTime || item.comment.metadata.creationTimestamp;
-  return time ? utils.date.format(time) : "";
+  if (event.key === "Escape") {
+    event.preventDefault();
+    handleCloseRootComposer();
+    return;
+  }
+  if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+    event.preventDefault();
+    handleSubmitRootComment();
+  }
 }
 </script>
 
 <template>
   <section
-    class=":uno: mt-3 p-3 border border-border rounded-base bg-surface-subtle"
-    aria-label="评论列表"
+    class=":uno: moment-inline-comments border-t border-border rounded-b-[inherit]"
+    aria-label="评论对话流"
     @dblclick.stop
   >
-    <div class=":uno: mb-2.5 flex gap-2 items-center justify-between">
-      <div class=":uno: text-control-xs text-foreground font-medium flex gap-1.5 items-center">
-        <IconMessage class=":uno: text-foreground-muted size-3.5" />
-        <span>评论（{{ totalComments }}）</span>
+    <!-- Minimal Seamless Header Bar -->
+    <div class=":uno: px-4 pb-2 pt-2.5 flex flex-wrap gap-2 items-center justify-between">
+      <div class=":uno: flex gap-1 items-center" role="tablist" aria-label="评论状态筛选">
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="filterMode === 'all'"
+          class=":uno: text-control-xs px-2.5 py-1 border-0 rounded-full inline-flex gap-1.5 cursor-pointer transition-colors items-center"
+          :class="
+            filterMode === 'all'
+              ? ':uno: bg-foreground text-surface font-medium'
+              : ':uno: bg-transparent text-foreground-muted hover:bg-surface-muted hover:text-foreground'
+          "
+          @click="filterMode = 'all'"
+        >
+          <span>全部</span>
+          <span
+            class=":uno: tabular-nums"
+            :class="filterMode === 'all' ? ':uno: opacity-80' : ':uno: text-foreground-muted'"
+          >
+            {{ totalComments }}
+          </span>
+        </button>
+
+        <button
+          v-if="pendingSummary.totalPending > 0"
+          type="button"
+          role="tab"
+          :aria-selected="filterMode === 'pending'"
+          class=":uno: text-control-xs px-2.5 py-1 border-0 rounded-full inline-flex gap-1.5 cursor-pointer transition-colors items-center"
+          :class="
+            filterMode === 'pending'
+              ? ':uno: bg-warning-soft text-warning-strong font-medium ring-1 ring-warning/30'
+              : ':uno: bg-transparent text-foreground-muted hover:bg-surface-muted hover:text-foreground'
+          "
+          @click="filterMode = 'pending'"
+        >
+          <span class=":uno: rounded-full bg-warning size-1.5" aria-hidden="true"></span>
+          <span>待审核</span>
+          <span class=":uno: tabular-nums">{{ pendingSummary.totalPending }}</span>
+        </button>
       </div>
+
       <div class=":uno: flex gap-1 items-center">
+        <VButton
+          v-if="canManageComments && pendingSummary.totalPending > 0"
+          size="xs"
+          color="primary"
+          variant="soft"
+          :loading="approvingAll"
+          @click="handleApproveAll"
+        >
+          <template #icon>
+            <LucideCheck />
+          </template>
+          全部通过
+        </VButton>
         <VButton
           size="xs"
           variant="ghost"
           shape="circle"
           label="刷新评论"
           :loading="isFetching"
-          @click="refetch()"
+          @click="refreshAllComments"
         >
           <template #icon>
             <IconRefreshLine />
@@ -222,13 +286,13 @@ function resolveCommentTimeFull(item: ListedComment): string {
         <VButton
           size="xs"
           variant="ghost"
-          label="在侧边栏中放大查看全部评论"
+          label="在侧边栏中完整管理评论"
           @click="emit('expand-drawer')"
         >
           <template #icon>
             <LucideMaximize2 />
           </template>
-          放大查看
+          完整管理
         </VButton>
         <VButton size="xs" variant="ghost" shape="circle" label="收起评论" @click="emit('close')">
           <template #icon>
@@ -240,168 +304,118 @@ function resolveCommentTimeFull(item: ListedComment): string {
 
     <div
       v-if="!canViewComments"
-      class=":uno: text-control-xs text-foreground-muted py-3 text-center"
+      class=":uno: text-control-xs text-foreground-muted px-4 py-4 text-center"
     >
       当前账号没有查看评论的权限
     </div>
 
-    <VLoading v-else-if="isLoading" />
+    <div v-else-if="isLoading" class=":uno: py-4">
+      <VLoading />
+    </div>
 
     <template v-else>
       <div
-        v-if="comments.length === 0"
-        class=":uno: text-control-xs text-foreground-muted py-3 text-center"
+        v-if="visibleComments.length === 0"
+        class=":uno: text-control-xs text-foreground-muted px-4 py-4 text-center"
       >
-        暂无评论
+        {{ filterMode === "pending" ? "当前瞬间没有待审核评论" : "暂无评论" }}
       </div>
 
-      <ul v-else class=":uno: m-0 p-0 list-none space-y-2" role="list">
-        <li
-          v-for="item in comments"
+      <ul v-else class=":uno: m-0 p-0 list-none divide-border/60 divide-y" role="list">
+        <MomentCommentThreadItem
+          v-for="item in visibleComments"
           :key="item.comment.metadata.name"
-          class=":uno: p-2.5 border border-border rounded-sm bg-surface"
-        >
-          <div class=":uno: flex gap-2 items-start justify-between">
-            <div class=":uno: flex gap-2 min-w-0 items-start">
-              <VAvatar
-                :src="item.owner?.avatar"
-                :alt="resolveAuthorName(item)"
-                size="xs"
-                circle
-                class=":uno: mt-0.5 shrink-0"
-              />
-              <div class=":uno: min-w-0">
-                <div class=":uno: flex flex-wrap gap-x-2 gap-y-0.5 items-center">
-                  <span class=":uno: text-control-xs text-foreground font-medium truncate">
-                    {{ resolveAuthorName(item) }}
-                  </span>
-                  <span
-                    class=":uno: text-control-xs text-foreground-muted"
-                    :title="resolveCommentTimeFull(item)"
-                  >
-                    {{ resolveCommentTime(item) }}
-                  </span>
-                </div>
-                <div
-                  v-if="
-                    !item.comment.spec.approved ||
-                    item.comment.status?.replyCount ||
-                    item.comment.status?.pendingReplyCount
-                  "
-                  class=":uno: mt-0.5 flex flex-wrap gap-1.5 items-center"
-                >
-                  <VStatusDot v-if="!item.comment.spec.approved" color="warning" text="待审核" />
-                  <VTag v-if="item.comment.status?.replyCount" size="sm" variant="soft">
-                    {{ item.comment.status.replyCount }} 条回复
-                  </VTag>
-                  <VTag
-                    v-if="item.comment.status?.pendingReplyCount"
-                    size="sm"
-                    color="warning"
-                    variant="soft"
-                  >
-                    {{ item.comment.status.pendingReplyCount }} 条回复待审
-                  </VTag>
-                </div>
-              </div>
-            </div>
-
-            <div v-if="canManageComments" class=":uno: flex shrink-0 gap-0.5 items-center">
-              <VButton
-                v-if="!item.comment.spec.approved"
-                size="xs"
-                color="primary"
-                variant="soft"
-                :loading="approvingName === item.comment.metadata.name"
-                @click="handleApprove(item)"
-              >
-                <template #icon>
-                  <LucideCheck />
-                </template>
-                通过
-              </VButton>
-              <VButton
-                size="xs"
-                variant="ghost"
-                shape="circle"
-                label="回复此评论"
-                @click="replyTarget = item"
-              >
-                <template #icon>
-                  <LucideReply />
-                </template>
-              </VButton>
-              <VButton
-                size="xs"
-                variant="ghost"
-                color="danger"
-                shape="circle"
-                label="删除评论"
-                @click="handleDelete(item)"
-              >
-                <template #icon>
-                  <IconDeleteBin />
-                </template>
-              </VButton>
-            </div>
-          </div>
-
-          <p
-            class=":uno: text-control-md text-foreground-secondary leading-[1.6] mb-0 mt-1.5 whitespace-pre-wrap break-anywhere"
-          >
-            {{ item.comment.spec.raw }}
-          </p>
-        </li>
+          :moment-name="momentName"
+          :moment-owner-name="momentOwnerName"
+          :item="item"
+          :can-manage="canManageComments"
+          :active-reply-target="activeReplyTarget"
+          @open-reply="
+            (target) => {
+              rootComposerOpen = false;
+              activeReplyTarget = target;
+            }
+          "
+          @close-reply="activeReplyTarget = null"
+          @changed="refreshAllComments"
+        />
       </ul>
 
       <div
-        v-if="totalComments > comments.length"
-        class=":uno: text-control-xs text-foreground-muted mt-2 flex items-center justify-between"
+        v-if="totalComments > rawComments.length"
+        class=":uno: text-control-xs text-foreground-muted px-4 py-2 border-t border-border/60 flex items-center justify-between"
       >
-        <span>仅展示最新 {{ comments.length }} 条，共 {{ totalComments }} 条评论</span>
+        <span>仅展示最新 {{ rawComments.length }} 条，共 {{ totalComments }} 条评论</span>
         <VButton size="xs" variant="ghost" @click="emit('expand-drawer')">
-          在侧边栏查看全部
+          在完整管理中查看全部
         </VButton>
       </div>
 
-      <div v-if="canManageComments" class=":uno: mt-2.5">
+      <!-- Quiet Bottom Trigger -> Expanded Multiline Composer -->
+      <div v-if="canManageComments" class=":uno: px-4 pb-3 pt-2">
         <div
-          v-if="replyTarget"
-          class=":uno: text-control-xs text-primary-strong mb-1.5 flex items-center justify-between"
+          v-if="rootComposerOpen"
+          class=":uno: p-2.5 border border-border-strong rounded-base bg-surface transition-all focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15"
         >
-          <span>正在回复：{{ resolveAuthorName(replyTarget) }}</span>
-          <VButton size="xs" variant="ghost" @click="replyTarget = null">取消回复</VButton>
-        </div>
-        <div class=":uno: flex gap-2 items-center">
+          <textarea
+            ref="rootTextareaRef"
+            v-model="rootDraft"
+            rows="2"
+            :disabled="submittingRoot"
+            placeholder="写一条评论…（⌘/Ctrl + Enter 发送）"
+            class=":uno: text-control-sm text-foreground leading-[1.55] border-0 bg-transparent w-full block resize-none placeholder:text-foreground-muted focus:outline-hidden"
+            @keydown="handleRootKeydown"
+          ></textarea>
           <div
-            class=":uno: border border-input rounded-base bg-surface flex-1 transition-all focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25"
+            class=":uno: mt-1.5 pt-2 border-t border-border flex flex-wrap gap-2 items-center justify-between"
           >
-            <input
-              v-model="draftText"
-              type="text"
-              :disabled="submitting"
-              :placeholder="
-                replyTarget
-                  ? `回复 ${resolveAuthorName(replyTarget)}…（Enter 发送）`
-                  : '快速发表一条评论…（Enter 发送）'
+            <button
+              type="button"
+              class=":uno: text-control-xs px-2 py-1 border rounded-sm inline-flex gap-1 cursor-pointer transition-colors items-center"
+              :class="
+                rootPrivate
+                  ? ':uno: text-foreground font-medium border-border-strong bg-surface-muted'
+                  : ':uno: text-foreground-muted border-transparent bg-transparent hover:text-foreground hover:bg-surface-hover'
               "
-              class=":uno: text-control-sm text-foreground px-control-x-sm border-none bg-transparent h-control-sm w-full block placeholder:text-foreground-muted focus:outline-hidden"
-              @keydown.enter="handleInputEnter"
-            />
+              @click="rootPrivate = !rootPrivate"
+            >
+              <LucideLock class=":uno: size-3" />
+              <span>{{ rootPrivate ? "私密评论" : "公开评论" }}</span>
+            </button>
+            <div class=":uno: flex gap-1.5 items-center">
+              <VButton
+                size="xs"
+                variant="ghost"
+                :disabled="submittingRoot"
+                @click="handleCloseRootComposer"
+              >
+                取消
+              </VButton>
+              <VButton
+                size="xs"
+                color="primary"
+                :disabled="!rootDraft.trim() || submittingRoot"
+                :loading="submittingRoot"
+                @click="handleSubmitRootComment"
+              >
+                <template #icon>
+                  <LucideSend />
+                </template>
+                发表
+              </VButton>
+            </div>
           </div>
-          <VButton
-            size="sm"
-            color="primary"
-            :disabled="!draftText.trim() || submitting"
-            :loading="submitting"
-            @click="handleSubmit"
-          >
-            <template #icon>
-              <LucideSend />
-            </template>
-            {{ replyTarget ? "回复" : "发送" }}
-          </VButton>
         </div>
+
+        <button
+          v-else
+          type="button"
+          class=":uno: text-control-sm text-foreground-muted px-3 py-1.5 border border-border rounded-base bg-surface flex w-full cursor-text transition-colors items-center justify-between hover:border-border-strong"
+          @click="handleOpenRootComposer"
+        >
+          <span>写一条评论…</span>
+          <span class=":uno: text-control-xs text-foreground-muted/80">点击展开</span>
+        </button>
       </div>
     </template>
   </section>

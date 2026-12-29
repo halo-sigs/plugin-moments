@@ -1,5 +1,6 @@
 package run.halo.moments.service;
 
+import java.time.LocalDate;
 import java.time.ZoneId;
 import org.springframework.lang.Nullable;
 import reactor.core.publisher.Flux;
@@ -39,7 +40,7 @@ public interface MomentService {
      * @return aggregated {@link MomentSummary}
      */
     default Mono<MomentSummary> getSummary(int days, ZoneId zoneId) {
-        return getSummary(days, zoneId, null);
+        return getSummary(days, zoneId, null, null);
     }
 
     /**
@@ -52,5 +53,21 @@ public interface MomentService {
      *                  are aggregated
      * @return aggregated {@link MomentSummary}
      */
-    Mono<MomentSummary> getSummary(int days, ZoneId zoneId, @Nullable String ownerName);
+    default Mono<MomentSummary> getSummary(int days, ZoneId zoneId, @Nullable String ownerName) {
+        return getSummary(days, zoneId, ownerName, null);
+    }
+
+    /**
+     * Aggregates overview metrics, tag frequencies, and daily publishing counts for a custom window
+     * ending on {@code endDate} (inclusive), optionally scoped to a single owner.
+     *
+     * @param days number of days in the window (clamped to 1..366)
+     * @param zoneId time zone used to group timestamps by calendar date
+     * @param ownerName optional owner username; when non-blank, only moments owned by this user
+     *                  are aggregated
+     * @param endDate optional inclusive end calendar date; defaults to today in {@code zoneId}
+     * @return aggregated {@link MomentSummary}
+     */
+    Mono<MomentSummary> getSummary(int days, ZoneId zoneId, @Nullable String ownerName,
+        @Nullable LocalDate endDate);
 }
