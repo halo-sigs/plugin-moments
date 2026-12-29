@@ -5,9 +5,8 @@ import {
   resolveVisitorDetails,
 } from "@/utils/moment-comments";
 import type { CommentOwner, OwnerInfo } from "@halo-dev/api-client";
-import { VPopover } from "@halo-dev/components";
+import { IconExternalLinkLine, VPopover } from "@halo-dev/components";
 import { computed } from "vue";
-import LucideExternalLink from "~icons/lucide/external-link";
 
 const props = defineProps<{
   owner?: OwnerInfo;
@@ -68,7 +67,7 @@ const visitorDetails = computed(() =>
               class=":uno: text-primary-strong text-right inline-flex gap-1 break-all items-center hover:underline"
             >
               <span>{{ visitorDetails.website }}</span>
-              <LucideExternalLink class=":uno: shrink-0 size-3" />
+              <IconExternalLinkLine class=":uno: shrink-0 size-3" />
             </a>
             <span v-else class=":uno: text-right break-all">{{ visitorDetails.website }}</span>
           </div>

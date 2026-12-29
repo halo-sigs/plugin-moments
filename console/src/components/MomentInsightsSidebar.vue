@@ -8,10 +8,8 @@ import {
   resolveMonthRangeDates,
   resolvePeriodEndDate,
 } from "@/utils/moment-insights";
-import { VButton, VCard, VScrollArea } from "@halo-dev/components";
+import { IconArrowLeft, IconArrowRight, VButton, VCard, VScrollArea } from "@halo-dev/components";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import LucideChevronLeft from "~icons/lucide/chevron-left";
-import LucideChevronRight from "~icons/lucide/chevron-right";
 
 export interface HeatmapDateRange {
   start: string;
@@ -486,7 +484,7 @@ const todayDateKey = computed(() => formatLocalDateKey(today.value));
                 aria-label="上一周期（更早 12 周）"
                 @click="handleStepPeriod(-1)"
               >
-                <LucideChevronLeft class=":uno: size-3.5" />
+                <IconArrowLeft class=":uno: size-3.5" />
               </button>
               <button
                 type="button"
@@ -495,7 +493,7 @@ const todayDateKey = computed(() => formatLocalDateKey(today.value));
                 aria-label="下一周期（更近 12 周）"
                 @click="handleStepPeriod(1)"
               >
-                <LucideChevronRight class=":uno: size-3.5" />
+                <IconArrowRight class=":uno: size-3.5" />
               </button>
             </div>
           </div>
@@ -572,7 +570,7 @@ const todayDateKey = computed(() => formatLocalDateKey(today.value));
               aria-label="上一年"
               @click="handleStepYear(-1)"
             >
-              <LucideChevronLeft class=":uno: size-3.5" />
+              <IconArrowLeft class=":uno: size-3.5" />
             </button>
             <span class=":uno: text-control-xs text-foreground font-medium px-1.5 tabular-nums">
               {{ selectedYear }} 年
@@ -584,7 +582,7 @@ const todayDateKey = computed(() => formatLocalDateKey(today.value));
               aria-label="下一年"
               @click="handleStepYear(1)"
             >
-              <LucideChevronRight class=":uno: size-3.5" />
+              <IconArrowRight class=":uno: size-3.5" />
             </button>
           </div>
           <span class=":uno: text-[11px] text-foreground-muted">
@@ -647,7 +645,7 @@ const todayDateKey = computed(() => formatLocalDateKey(today.value));
 
     <!-- Multi-level tags filling remaining viewport height (only internal scroll, zero double scroll) -->
     <VCard full-height class=":uno: flex-1 min-h-0" body-class=":uno: flex flex-col min-h-0">
-      <div class=":uno: mb-2.5 flex shrink-0 gap-2 items-center justify-between">
+      <div class=":uno: mb-2.5 flex shrink-0 gap-2 h-control-xs items-center justify-between">
         <span class=":uno: text-control-sm text-foreground font-semibold">标签导航</span>
         <VButton
           v-if="selectedTag"

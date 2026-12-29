@@ -3,7 +3,9 @@ import { momentsCoreApiClient } from "@/api";
 import type { ListedMoment, Moment } from "@/api/generated";
 import {
   Dialog,
+  IconCheck,
   IconEyeOff,
+  IconLink,
   IconMore,
   Toast,
   VAvatar,
@@ -17,11 +19,9 @@ import {
 } from "@halo-dev/components";
 import { utils } from "@halo-dev/ui-shared";
 import { useQueryClient } from "@tanstack/vue-query";
-import { computed, ref } from "vue";
-import LucideCheck from "~icons/lucide/check";
-import LucideLink from "~icons/lucide/link";
-import LucidePencil from "~icons/lucide/pencil";
-import MomentEdit, { type MomentComposerDraft } from "./MomentEdit.vue";
+import { computed, ref, shallowRef } from "vue";
+import MingcuteEdit2Line from "~icons/mingcute/edit-2-line";
+import MomentEdit from "./MomentEdit.vue";
 import MomentInlineComments from "./MomentInlineComments.vue";
 import MomentPreview from "./MomentPreview.vue";
 
@@ -44,13 +44,13 @@ const emit = defineEmits<{
   (event: "update", moment: Moment): void;
   (event: "remove"): void;
   (event: "toggle-select", name: string): void;
-  (event: "expand-edit-drawer", draft: MomentComposerDraft): void;
   (event: "expand-comments-drawer", payload: { momentName: string; subjectRefKey: string }): void;
 }>();
 
 const queryClient = useQueryClient();
 
 const editing = ref(props.editing);
+const moreMenuOpen = shallowRef(false);
 const commentsExpanded = ref(false);
 const approving = ref(false);
 const togglingVisible = ref(false);
@@ -155,11 +155,6 @@ const handleCopyLink = async () => {
   }
 };
 
-const handleExpandEditDrawer = (draft: MomentComposerDraft) => {
-  editing.value = false;
-  emit("expand-edit-drawer", draft);
-};
-
 const handleExpandCommentsDrawer = () => {
   emit("expand-comments-drawer", {
     momentName: momentName.value,
@@ -233,51 +228,61 @@ const handleExpandCommentsDrawer = () => {
             @click="handleApproved"
           >
             <template #icon>
-              <LucideCheck />
+              <IconCheck />
             </template>
             通过
           </VButton>
-          <VButton
-            v-if="canManage"
-            size="xs"
-            :variant="editing ? 'soft' : 'ghost'"
-            :color="editing ? 'primary' : 'neutral'"
-            shape="circle"
-            :label="editing ? '收起编辑' : '编辑（也可双击正文）'"
-            @click="editing = !editing"
+          <div
+            class=":uno: moment-item-actions flex shrink-0 gap-0.5 items-center"
+            :class="editing || moreMenuOpen ? ':uno: moment-item-actions--visible' : ''"
           >
-            <template #icon>
-              <LucidePencil />
-            </template>
-          </VButton>
-          <VButton
-            size="xs"
-            variant="ghost"
-            shape="circle"
-            label="复制前台链接"
-            @click="handleCopyLink"
-          >
-            <template #icon>
-              <LucideLink />
-            </template>
-          </VButton>
-          <VDropdown v-permission="['plugin:moments:manage']" placement="bottom-end">
-            <VButton size="xs" variant="ghost" shape="circle" label="更多操作">
+            <VButton
+              v-if="canManage"
+              size="xs"
+              :variant="editing ? 'soft' : 'ghost'"
+              :color="editing ? 'primary' : 'neutral'"
+              shape="circle"
+              :label="editing ? '收起编辑' : '编辑（也可双击正文）'"
+              @click="editing = !editing"
+            >
               <template #icon>
-                <IconMore />
+                <MingcuteEdit2Line />
               </template>
             </VButton>
-            <template #popper>
-              <VDropdownItem v-if="isPending" @click="handleApproved">审核通过</VDropdownItem>
-              <VDropdownItem @click="editing = true">编辑</VDropdownItem>
-              <VDropdownItem @click="handleToggleVisible">
-                {{ isPrivate ? "设为公开可见" : "设为私有访问" }}
-              </VDropdownItem>
-              <VDropdownItem @click="handleCopyLink">复制前台链接</VDropdownItem>
-              <VDropdownDivider />
-              <VDropdownItem type="danger" @click="deleteMoment">删除</VDropdownItem>
-            </template>
-          </VDropdown>
+            <VButton
+              size="xs"
+              variant="ghost"
+              shape="circle"
+              label="复制前台链接"
+              @click="handleCopyLink"
+            >
+              <template #icon>
+                <IconLink />
+              </template>
+            </VButton>
+            <VDropdown
+              v-permission="['plugin:moments:manage']"
+              placement="bottom-end"
+              @show="moreMenuOpen = true"
+              @hide="moreMenuOpen = false"
+            >
+              <VButton size="xs" variant="ghost" shape="circle" label="更多操作">
+                <template #icon>
+                  <IconMore />
+                </template>
+              </VButton>
+              <template #popper>
+                <VDropdownItem v-if="isPending" @click="handleApproved">审核通过</VDropdownItem>
+                <VDropdownItem @click="editing = true">编辑</VDropdownItem>
+                <VDropdownItem @click="handleToggleVisible">
+                  {{ isPrivate ? "设为公开可见" : "设为私有访问" }}
+                </VDropdownItem>
+                <VDropdownItem @click="handleCopyLink">复制前台链接</VDropdownItem>
+                <VDropdownDivider />
+                <VDropdownItem type="danger" @click="deleteMoment">删除</VDropdownItem>
+              </template>
+            </VDropdown>
+          </div>
         </div>
       </div>
 
@@ -288,7 +293,6 @@ const handleExpandCommentsDrawer = () => {
           autofocus="end"
           @update="onUpdated"
           @cancel="editing = false"
-          @expand-drawer="handleExpandEditDrawer"
         />
         <MomentPreview
           v-else

@@ -8,7 +8,12 @@ import {
 } from "@halo-dev/api-client";
 import {
   Dialog,
+  IconArrowDownLine,
+  IconArrowRight,
+  IconCheck,
   IconMore,
+  IconReplyLine,
+  IconSendPlaneFill,
   Toast,
   VAvatar,
   VButton,
@@ -21,12 +26,7 @@ import { utils } from "@halo-dev/ui-shared";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { isAxiosError } from "axios";
 import { computed, nextTick, ref, watch } from "vue";
-import LucideCheck from "~icons/lucide/check";
-import LucideChevronDown from "~icons/lucide/chevron-down";
-import LucideChevronRight from "~icons/lucide/chevron-right";
-import LucideLock from "~icons/lucide/lock";
-import LucideReply from "~icons/lucide/reply";
-import LucideSend from "~icons/lucide/send";
+import MingcuteLockLine from "~icons/mingcute/lock-line";
 import MomentCommentAuthor from "./MomentCommentAuthor.vue";
 
 export interface InlineReplyTarget {
@@ -543,7 +543,7 @@ function isReplyMenuOpen(replyName?: string): boolean {
                 v-if="isCommentPrivate"
                 class=":uno: text-[11px] text-foreground-secondary leading-tight font-medium px-1.5 py-0.5 border border-border rounded-full bg-surface-muted inline-flex shrink-0 gap-0.5 items-center"
               >
-                <LucideLock class=":uno: size-2.5" />
+                <MingcuteLockLine class=":uno: size-2.5" />
                 私密
               </span>
               <span
@@ -586,13 +586,13 @@ function isReplyMenuOpen(replyName?: string): boolean {
                 @click="handleApproveComment"
               >
                 <template #icon>
-                  <LucideCheck />
+                  <IconCheck />
                 </template>
                 通过
               </VButton>
               <VButton size="xs" variant="ghost" @click="handleRequestReply()">
                 <template #icon>
-                  <LucideReply />
+                  <IconReplyLine />
                 </template>
                 回复
               </VButton>
@@ -677,8 +677,8 @@ function isReplyMenuOpen(replyName?: string): boolean {
             class=":uno: text-control-xs text-foreground-muted px-1 py-0.5 border-0 rounded-sm bg-transparent inline-flex gap-1 cursor-pointer transition-colors items-center hover:text-foreground -ml-1 hover:bg-surface-hover"
             @click="repliesExpanded = !repliesExpanded"
           >
-            <LucideChevronDown v-if="repliesExpanded" class=":uno: size-3.5" />
-            <LucideChevronRight v-else class=":uno: size-3.5" />
+            <IconArrowDownLine v-if="repliesExpanded" class=":uno: size-3.5" />
+            <IconArrowRight v-else class=":uno: size-3.5" />
             <span>
               {{
                 repliesExpanded
@@ -724,7 +724,7 @@ function isReplyMenuOpen(replyName?: string): boolean {
                     v-if="reply.reply.spec.hidden || isCommentPrivate"
                     class=":uno: text-[11px] text-foreground-secondary leading-tight font-medium px-1.5 py-0.5 border border-border rounded-full bg-surface-muted inline-flex shrink-0 gap-0.5 items-center"
                   >
-                    <LucideLock class=":uno: size-2.5" />
+                    <MingcuteLockLine class=":uno: size-2.5" />
                     私密
                   </span>
                   <span
@@ -768,13 +768,13 @@ function isReplyMenuOpen(replyName?: string): boolean {
                     @click="handleApproveReply(reply)"
                   >
                     <template #icon>
-                      <LucideCheck />
+                      <IconCheck />
                     </template>
                     通过
                   </VButton>
                   <VButton size="xs" variant="ghost" @click="handleRequestReply(reply)">
                     <template #icon>
-                      <LucideReply />
+                      <IconReplyLine />
                     </template>
                     回复
                   </VButton>
@@ -898,7 +898,7 @@ function isReplyMenuOpen(replyName?: string): boolean {
               "
               @click="replyPrivate = !replyPrivate"
             >
-              <LucideLock class=":uno: size-3" />
+              <MingcuteLockLine class=":uno: size-3" />
               <span>{{ replyPrivate ? "仅双方可见（私密）" : "公开回复" }}</span>
             </button>
             <div class=":uno: flex gap-1.5 items-center">
@@ -918,7 +918,7 @@ function isReplyMenuOpen(replyName?: string): boolean {
                 @click="handleSubmitReply"
               >
                 <template #icon>
-                  <LucideSend />
+                  <IconSendPlaneFill />
                 </template>
                 发送回复
               </VButton>

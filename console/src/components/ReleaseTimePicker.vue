@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Toast, VButton, VDatePickerDropdown } from "@halo-dev/components";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
-import LucideClock from "~icons/lucide/clock";
+import MingcuteTimeLine from "~icons/mingcute/time-line";
 
 const model = defineModel<Date | null>({ required: true });
 
@@ -133,7 +133,7 @@ const label = computed(() => {
         shape="round"
       >
         <template #icon>
-          <LucideClock />
+          <MingcuteTimeLine />
         </template>
         <template #default>
           <span v-if="model" class=":uno: tabular-nums">{{ label }}</span>

@@ -379,6 +379,22 @@
     box-shadow: inset 2px 0 0 var(--ui-color-warning);
   }
 
+  .moment-item-actions,
+  .moment-item-hover-action {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.14s ease;
+  }
+
+  .preview:hover .moment-item-actions,
+  .preview:focus-within .moment-item-actions,
+  .moment-item-actions--visible,
+  .preview:hover .moment-item-hover-action,
+  .preview:focus-within .moment-item-hover-action {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
   .moment-comment-actions {
     opacity: 0;
     transition: opacity 0.14s ease;
@@ -393,6 +409,12 @@
   }
 
   @media (hover: none) {
+    .moment-item-actions,
+    .moment-item-hover-action {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
     .moment-comment-actions {
       opacity: 1;
     }

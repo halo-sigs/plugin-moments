@@ -4,6 +4,7 @@ import type { JsonPatchInner, Moment, MomentMedia, MomentMediaTypeEnum } from "@
 import EmotionAttachmentEditor from "@/components/EmotionAttachmentEditor.vue";
 import MediaCard from "@/components/MediaCard.vue";
 import ReleaseTimePicker from "@/components/ReleaseTimePicker.vue";
+import TextEditorSkeleton, { type TextEditorMinHeight } from "@/components/TextEditorSkeleton.vue";
 import { useConsoleTagQueryFetch } from "@/composables/use-tag";
 import { normalizeEmotion } from "@/utils/emotional-attachment";
 import {
@@ -14,48 +15,32 @@ import {
   Toast,
   VButton,
   VCard,
-  VLoading,
   VTag,
 } from "@halo-dev/components";
 import type { AttachmentLike } from "@halo-dev/ui-shared";
 import { useQueryClient } from "@tanstack/vue-query";
 import { cloneDeep } from "es-toolkit";
-import { computed, defineAsyncComponent, onMounted, ref, toRaw } from "vue";
-import LucideCloudSun from "~icons/lucide/cloud-sun";
-import LucideHash from "~icons/lucide/hash";
-import LucideMapPin from "~icons/lucide/map-pin";
-import LucideMaximize2 from "~icons/lucide/maximize-2";
+import { computed, defineAsyncComponent, ref, shallowRef, toRaw } from "vue";
+import MingcuteHashtagLine from "~icons/mingcute/hashtag-line";
+import MingcuteLocationLine from "~icons/mingcute/location-line";
+import MingcuteSunCloudyLine from "~icons/mingcute/sun-cloudy-line";
 
-export interface MomentComposerDraft {
-  moment: Moment;
-  releaseTime: Date | null;
-  showToolbar: boolean;
-}
-
-const TextEditor = defineAsyncComponent({
-  loader: () => import("@/components/TextEditor.vue"),
-  loadingComponent: VLoading,
-});
+const TextEditor = defineAsyncComponent(() => import("@/components/TextEditor.vue"));
 
 const props = withDefaults(
   defineProps<{
     moment?: Moment;
-    inDrawer?: boolean;
     autofocus?: boolean | "start" | "end";
-    initialDraft?: MomentComposerDraft;
   }>(),
   {
     moment: undefined,
-    inDrawer: false,
     autofocus: false,
-    initialDraft: undefined,
   }
 );
 
 const emit = defineEmits<{
   (event: "update"): void;
   (event: "cancel"): void;
-  (event: "expand-drawer", draft: MomentComposerDraft): void;
 }>();
 
 const queryClient = useQueryClient();
@@ -83,29 +68,27 @@ const initMoment: Moment = {
   apiVersion: "moment.halo.run/v1alpha1",
 };
 
+function createInitialFormState(): Moment {
+  if (props.moment) {
+    return cloneDeep(props.moment);
+  }
+  return cloneDeep(initMoment);
+}
+
+function createInitialReleaseTime(): Date | null {
+  if (props.moment?.spec.releaseTime) {
+    return new Date(props.moment.spec.releaseTime);
+  }
+  return null;
+}
+
 const editorRef = ref<{ focus?: () => void; triggerTagSuggestion?: () => void } | null>(null);
-const showToolbar = ref(props.inDrawer);
+const showToolbar = shallowRef(false);
+const isEditorReady = shallowRef(false);
 
 // 用户选择的发布时间，null 表示未设置（发布时自动填充当前时间）
-const releaseTime = ref<Date | null>(null);
-const formState = ref<Moment>(cloneDeep(initMoment));
-
-onMounted(() => {
-  if (props.initialDraft) {
-    formState.value = cloneDeep(props.initialDraft.moment);
-    releaseTime.value = props.initialDraft.releaseTime
-      ? new Date(props.initialDraft.releaseTime.getTime())
-      : null;
-    showToolbar.value = props.inDrawer || props.initialDraft.showToolbar;
-    return;
-  }
-  if (props.moment) {
-    formState.value = cloneDeep(props.moment);
-    if (props.moment.spec.releaseTime) {
-      releaseTime.value = new Date(props.moment.spec.releaseTime);
-    }
-  }
-});
+const releaseTime = ref<Date | null>(createInitialReleaseTime());
+const formState = ref<Moment>(createInitialFormState());
 
 const releaseTimeChanged = computed(() => {
   if (!releaseTime.value) {
@@ -119,6 +102,9 @@ const saving = ref<boolean>(false);
 const emotionLoading = ref(false);
 const attachmentSelectorModal = ref(false);
 const isUpdateMode = computed(() => !!formState.value.metadata.creationTimestamp);
+const editorMinHeight = computed<TextEditorMinHeight>(() =>
+  isUpdateMode.value ? "compact" : "default"
+);
 const isEditorEmpty = ref<boolean>(true);
 const normalizedEmotion = computed(() => normalizeEmotion(formState.value.spec.emotion));
 
@@ -390,14 +376,6 @@ function handleToggleVisible() {
   formState.value.spec.visible = currentVisible === "PUBLIC" ? "PRIVATE" : "PUBLIC";
 }
 
-function handleExpandDrawer() {
-  emit("expand-drawer", {
-    moment: cloneDeep(formState.value),
-    releaseTime: releaseTime.value ? new Date(releaseTime.value.getTime()) : null,
-    showToolbar: showToolbar.value,
-  });
-}
-
 function handleTriggerTag() {
   editorRef.value?.triggerTagSuggestion?.();
 }
@@ -411,15 +389,11 @@ function handleKeydown(event: KeyboardEvent) {
     handlerCreateOrUpdateMoment();
     return;
   }
-  if (event.key === "Escape" && isUpdateMode.value && !props.inDrawer) {
+  if (event.key === "Escape" && isUpdateMode.value) {
     event.preventDefault();
     handlerCancel();
   }
 }
-
-defineExpose({
-  reset: handleReset,
-});
 </script>
 
 <template>
@@ -437,17 +411,24 @@ defineExpose({
       @select="onAttachmentsSelect"
       @close="attachmentSelectorModal = false"
     />
+    <TextEditorSkeleton
+      v-if="!isEditorReady"
+      :min-height="editorMinHeight"
+      :show-toolbar="showToolbar"
+    />
     <TextEditor
       ref="editorRef"
       v-model:raw="formState.spec.content.raw"
       v-model:html="formState.spec.content.html"
       v-model:isEmpty="isEditorEmpty"
       :show-toolbar="showToolbar"
+      :show-loading-skeleton="false"
       :autofocus="autofocus || (isUpdateMode ? 'end' : false)"
-      :min-height="inDrawer ? 'tall' : isUpdateMode ? 'compact' : 'default'"
+      :min-height="editorMinHeight"
       :tag-query-fetch="useConsoleTagQueryFetch"
       summary-query-key="plugin:moments:summary"
       tabindex="-1"
+      @ready="isEditorReady = true"
       @keydown="handleKeydown"
     />
 
@@ -477,11 +458,11 @@ defineExpose({
         {{ normalizedEmotion.mood }}
       </VTag>
       <span v-if="normalizedEmotion.weather" class=":uno: inline-flex gap-1 items-center">
-        <LucideCloudSun class=":uno: shrink-0 size-3.5" aria-hidden="true" />
+        <MingcuteSunCloudyLine class=":uno: shrink-0 size-3.5" aria-hidden="true" />
         {{ normalizedEmotion.weather }}
       </span>
       <span v-if="normalizedEmotion.location" class=":uno: inline-flex gap-1 items-center">
-        <LucideMapPin class=":uno: shrink-0 size-3.5" aria-hidden="true" />
+        <MingcuteLocationLine class=":uno: shrink-0 size-3.5" aria-hidden="true" />
         {{ normalizedEmotion.location }}
       </span>
     </div>
@@ -508,7 +489,7 @@ defineExpose({
           @click="handleTriggerTag"
         >
           <template #icon>
-            <LucideHash />
+            <MingcuteHashtagLine />
           </template>
         </VButton>
         <VButton
@@ -529,18 +510,6 @@ defineExpose({
           :disabled="saving"
           @update:loading="emotionLoading = $event"
         />
-        <VButton
-          v-if="!inDrawer"
-          size="sm"
-          variant="ghost"
-          shape="circle"
-          label="在侧边栏中放大编辑"
-          @click="handleExpandDrawer"
-        >
-          <template #icon>
-            <LucideMaximize2 />
-          </template>
-        </VButton>
       </div>
 
       <div

@@ -1,7 +1,6 @@
 <script lang="ts" setup>
 import { fetchMyMomentsSummary, momentsUcApiClient } from "@/api";
 import type { ListedMoment } from "@/api/generated";
-import type { MomentComposerDraft } from "@/components/MomentEdit.vue";
 import MomentInsightsSidebar, {
   type HeatmapDateRange,
 } from "@/components/MomentInsightsSidebar.vue";
@@ -9,6 +8,8 @@ import { usePluginShikiScriptLoader } from "@/plugin-supports/shiki/use-plugin-s
 import { formatLocalDateKey, isLeapYear, resolvePeriodEndDate } from "@/utils/moment-insights";
 import {
   Dialog,
+  IconCalendar,
+  IconCheck,
   IconDeleteBin,
   IconExternalLinkLine,
   IconImageAddLine,
@@ -37,8 +38,6 @@ import { useDebounce, useMediaQuery } from "@vueuse/core";
 import { useRouteQuery } from "@vueuse/router";
 import { chunk } from "es-toolkit";
 import { computed, markRaw, provide, ref, watch } from "vue";
-import LucideCalendar from "~icons/lucide/calendar";
-import LucideCheck from "~icons/lucide/check";
 import MingcuteMomentsLine from "~icons/mingcute/moment-line";
 import MomentEdit from "./MomentEdit.vue";
 import MomentItem from "./MomentItem.vue";
@@ -75,9 +74,6 @@ const rhythmMode = ref<"daily" | "yearly">("daily");
 const rhythmPeriodOffset = ref(0);
 const rhythmYear = ref(new Date().getFullYear());
 
-const topComposerRef = ref<{ reset?: () => void } | null>(null);
-const focusComposeDrawerVisible = ref(false);
-const focusComposeDraft = ref<MomentComposerDraft | undefined>(undefined);
 const insightsDrawerVisible = ref(false);
 
 const canDelete = computed(() => utils.permission.has(["uc:plugin:moments:delete"]));
@@ -432,20 +428,6 @@ const batchActions = computed<ListToolbarAction[]>(() => {
   ];
 });
 
-function handleOpenFocusCompose(draft: MomentComposerDraft) {
-  focusComposeDraft.value = draft;
-  focusComposeDrawerVisible.value = true;
-}
-
-function handleFocusComposeUpdated() {
-  const createdFromTopComposer = !focusComposeDraft.value?.moment.metadata.creationTimestamp;
-  focusComposeDrawerVisible.value = false;
-  focusComposeDraft.value = undefined;
-  if (createdFromTopComposer) {
-    topComposerRef.value?.reset?.();
-  }
-}
-
 function handleJumpToFrontDesk() {
   window.open("/moments", "_blank");
 }
@@ -475,7 +457,7 @@ usePluginShikiScriptLoader();
           <div class=":uno: lg:hidden">
             <VButton size="sm" variant="outline" @click="insightsDrawerVisible = true">
               <template #icon>
-                <LucideCalendar />
+                <IconCalendar />
               </template>
               热力图与标签
             </VButton>
@@ -496,7 +478,7 @@ usePluginShikiScriptLoader();
         <!-- Main Column: Personal Composer + Toolbar + Card Stream -->
         <div class=":uno: flex flex-col gap-3.5 min-w-0">
           <HasPermission :permissions="['uc:plugin:moments:publish']">
-            <MomentEdit ref="topComposerRef" @expand-drawer="handleOpenFocusCompose" />
+            <MomentEdit />
           </HasPermission>
 
           <VCard flush overflow="visible">
@@ -548,7 +530,7 @@ usePluginShikiScriptLoader();
                           "
                         >
                           <span class=":uno: flex gap-2 items-center">
-                            <LucideCheck
+                            <IconCheck
                               class=":uno: shrink-0 size-3.5"
                               :class="
                                 statusFilter === option.value
@@ -602,7 +584,7 @@ usePluginShikiScriptLoader();
                           "
                         >
                           <span class=":uno: flex gap-2 items-center">
-                            <LucideCheck
+                            <IconCheck
                               class=":uno: shrink-0 size-3.5"
                               :class="!hasMediaOnly ? ':uno: opacity-100' : ':uno: opacity-0'"
                             />
@@ -623,7 +605,7 @@ usePluginShikiScriptLoader();
                           "
                         >
                           <span class=":uno: flex gap-2 items-center">
-                            <LucideCheck
+                            <IconCheck
                               class=":uno: shrink-0 size-3.5"
                               :class="hasMediaOnly ? ':uno: opacity-100' : ':uno: opacity-0'"
                             />
@@ -757,7 +739,6 @@ usePluginShikiScriptLoader();
                   :selected="selectedNames.includes(moment.moment.metadata.name)"
                   @toggle-select="handleToggleSelect"
                   @remove="refreshAll()"
-                  @expand-edit-drawer="handleOpenFocusCompose"
                 />
               </li>
             </ul>
@@ -808,33 +789,6 @@ usePluginShikiScriptLoader();
         </aside>
       </div>
     </div>
-
-    <!-- On-demand Focus Composer Drawer -->
-    <VDrawer
-      v-model:visible="focusComposeDrawerVisible"
-      :title="
-        focusComposeDraft?.moment.metadata.creationTimestamp ? '专注编辑瞬间' : '专注撰写瞬间'
-      "
-      description="快捷键 ⌘/Ctrl + Enter 提交"
-      size="min(680px, 95vw)"
-      @close="focusComposeDraft = undefined"
-    >
-      <div class=":uno: moments-content">
-        <MomentEdit
-          v-if="focusComposeDrawerVisible"
-          :moment="
-            focusComposeDraft?.moment.metadata.creationTimestamp
-              ? focusComposeDraft.moment
-              : undefined
-          "
-          :initial-draft="focusComposeDraft"
-          in-drawer
-          autofocus="end"
-          @update="handleFocusComposeUpdated"
-          @cancel="focusComposeDrawerVisible = false"
-        />
-      </div>
-    </VDrawer>
 
     <!-- Narrow-screen Personal Insights Drawer -->
     <VDrawer

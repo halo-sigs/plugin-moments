@@ -6,15 +6,21 @@ import {
   type CommentFilterMode,
 } from "@/utils/moment-comments";
 import { consoleApiClient, coreApiClient, type ListedCommentList } from "@halo-dev/api-client";
-import { IconClose, IconRefreshLine, Toast, VButton, VLoading } from "@halo-dev/components";
+import {
+  IconCheck,
+  IconClose,
+  IconRefreshLine,
+  IconSendPlaneFill,
+  Toast,
+  VButton,
+  VLoading,
+} from "@halo-dev/components";
 import { utils } from "@halo-dev/ui-shared";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { chunk } from "es-toolkit";
 import { computed, nextTick, ref, watch } from "vue";
-import LucideCheck from "~icons/lucide/check";
-import LucideLock from "~icons/lucide/lock";
-import LucideMaximize2 from "~icons/lucide/maximize-2";
-import LucideSend from "~icons/lucide/send";
+import MingcuteFullscreen2Line from "~icons/mingcute/fullscreen-2-line";
+import MingcuteLockLine from "~icons/mingcute/lock-line";
 import MomentCommentThreadItem, { type InlineReplyTarget } from "./MomentCommentThreadItem.vue";
 
 const props = defineProps<{
@@ -273,7 +279,7 @@ function handleRootKeydown(event: KeyboardEvent) {
           @click="handleApproveAll"
         >
           <template #icon>
-            <LucideCheck />
+            <IconCheck />
           </template>
           {{ hasMoreComments ? "通过当前待审" : "全部通过" }}
         </VButton>
@@ -296,7 +302,7 @@ function handleRootKeydown(event: KeyboardEvent) {
           @click="emit('expand-drawer')"
         >
           <template #icon>
-            <LucideMaximize2 />
+            <MingcuteFullscreen2Line />
           </template>
           完整管理
         </VButton>
@@ -385,7 +391,7 @@ function handleRootKeydown(event: KeyboardEvent) {
               "
               @click="rootPrivate = !rootPrivate"
             >
-              <LucideLock class=":uno: size-3" />
+              <MingcuteLockLine class=":uno: size-3" />
               <span>{{ rootPrivate ? "私密评论" : "公开评论" }}</span>
             </button>
             <div class=":uno: flex gap-1.5 items-center">
@@ -405,7 +411,7 @@ function handleRootKeydown(event: KeyboardEvent) {
                 @click="handleSubmitRootComment"
               >
                 <template #icon>
-                  <LucideSend />
+                  <IconSendPlaneFill />
                 </template>
                 发表
               </VButton>

@@ -5,14 +5,15 @@ import { resolveMediaGridColumns } from "@/utils/moment-insights";
 import {
   IconArrowLeft,
   IconArrowRight,
+  IconGitBranch,
   IconMessage,
   IconThumbUpLine,
   VButton,
 } from "@halo-dev/components";
-import { utils } from "@halo-dev/ui-shared";
-import { computed, inject, ref } from "vue";
-import LucideFileAudio from "~icons/lucide/file-audio";
-import LucideFileVideo from "~icons/lucide/file-video";
+import { stores, utils } from "@halo-dev/ui-shared";
+import { computed, inject, ref, shallowRef } from "vue";
+import MingcuteMusic2Line from "~icons/mingcute/music-2-line";
+import MingcuteVideoLine from "~icons/mingcute/video-line";
 import EmotionAttachment from "./EmotionAttachment.vue";
 import MomentFollowUps from "./MomentFollowUps.vue";
 import PreviewDetailModal from "./PreviewDetailModal.vue";
@@ -127,6 +128,20 @@ const getExtname = (type?: string) => {
   return "";
 };
 
+const userStore = stores.currentUser();
+const followUpsRef = ref<{ openComposer?: () => void } | null>(null);
+const followUpComposerOpen = shallowRef(false);
+
+const canAppendFollowUp = computed(() => {
+  const isOwner = userStore.currentUser?.user.metadata.name === props.moment.moment.spec.owner;
+  const isActive = !props.moment.moment.metadata.deletionTimestamp;
+  const hasPermission = utils.permission.has([
+    props.uc ? "uc:plugin:moments:publish" : "plugin:moments:manage",
+  ]);
+  const followUpCount = props.moment.moment.spec.followUps?.length ?? 0;
+  return isOwner && isActive && hasPermission && followUpCount < 100;
+});
+
 const pendingCommentsCount = computed(() => {
   const { totalComment, approvedComment } = props.moment.stats || {};
   return Math.max(0, (totalComment || 0) - (approvedComment || 0));
@@ -220,7 +235,7 @@ defineOptions({
               <div
                 class=":uno: text-foreground-secondary bg-surface-muted flex flex-col gap-1.5 size-full items-center justify-center"
               >
-                <LucideFileVideo class=":uno: size-6" />
+                <MingcuteVideoLine class=":uno: size-6" />
                 <span class=":uno: text-control-xs text-foreground-muted uppercase">
                   {{ getExtname(media.originType) || "VIDEO" }}
                 </span>
@@ -230,7 +245,7 @@ defineOptions({
               <div
                 class=":uno: text-foreground-secondary bg-surface-muted flex flex-col gap-1.5 size-full items-center justify-center"
               >
-                <LucideFileAudio class=":uno: size-6" />
+                <MingcuteMusic2Line class=":uno: size-6" />
                 <span class=":uno: text-control-xs text-foreground-muted uppercase">
                   {{ getExtname(media.originType) || "AUDIO" }}
                 </span>
@@ -243,7 +258,12 @@ defineOptions({
 
     <EmotionAttachment :value="moment.moment.spec.emotion" @dblclick.stop />
 
-    <MomentFollowUps :moment="moment.moment" :uc="uc" />
+    <MomentFollowUps
+      ref="followUpsRef"
+      :moment="moment.moment"
+      :uc="uc"
+      @update:composer-open="followUpComposerOpen = $event"
+    />
 
     <div v-if="!hideFooter" class=":uno: mt-3.5 flex gap-3 items-center" @dblclick.stop>
       <div class=":uno: text-control-sm text-foreground-secondary inline-flex gap-1 items-center">
@@ -267,6 +287,18 @@ defineOptions({
         >
           （{{ pendingCommentsCount }} 待审）
         </span>
+      </VButton>
+      <VButton
+        v-if="canAppendFollowUp && !followUpComposerOpen"
+        class=":uno: moment-item-hover-action"
+        size="sm"
+        variant="ghost"
+        @click="followUpsRef?.openComposer?.()"
+      >
+        <template #icon>
+          <IconGitBranch aria-hidden="true" />
+        </template>
+        添加后续
       </VButton>
     </div>
   </div>

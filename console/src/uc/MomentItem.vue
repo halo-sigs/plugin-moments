@@ -1,11 +1,11 @@
 <script lang="ts" setup>
 import { momentsUcApiClient } from "@/api";
 import type { ListedMoment } from "@/api/generated";
-import type { MomentComposerDraft } from "@/components/MomentEdit.vue";
 import MomentPreview from "@/components/MomentPreview.vue";
 import {
   Dialog,
   IconEyeOff,
+  IconLink,
   IconMore,
   Toast,
   VAvatar,
@@ -19,9 +19,8 @@ import {
 } from "@halo-dev/components";
 import { utils } from "@halo-dev/ui-shared";
 import { useQueryClient } from "@tanstack/vue-query";
-import { computed, ref } from "vue";
-import LucideLink from "~icons/lucide/link";
-import LucidePencil from "~icons/lucide/pencil";
+import { computed, ref, shallowRef } from "vue";
+import MingcuteEdit2Line from "~icons/mingcute/edit-2-line";
 import MomentEdit from "./MomentEdit.vue";
 
 const props = withDefaults(
@@ -41,12 +40,12 @@ const props = withDefaults(
 const emit = defineEmits<{
   (event: "remove"): void;
   (event: "toggle-select", name: string): void;
-  (event: "expand-edit-drawer", draft: MomentComposerDraft): void;
 }>();
 
 const queryClient = useQueryClient();
 
 const editing = ref(props.editing);
+const moreMenuOpen = shallowRef(false);
 
 const owner = computed(() => props.listedMoment?.owner);
 const momentName = computed(() => props.listedMoment.moment.metadata.name);
@@ -92,11 +91,6 @@ const handleCopyLink = async () => {
 
 const onUpdated = () => {
   editing.value = false;
-};
-
-const handleExpandEditDrawer = (draft: MomentComposerDraft) => {
-  editing.value = false;
-  emit("expand-edit-drawer", draft);
 };
 </script>
 
@@ -160,7 +154,10 @@ const handleExpandEditDrawer = (draft: MomentComposerDraft) => {
         </div>
       </div>
 
-      <div class=":uno: flex shrink-0 gap-0.5 items-center">
+      <div
+        class=":uno: moment-item-actions flex shrink-0 gap-0.5 items-center"
+        :class="editing || moreMenuOpen ? ':uno: moment-item-actions--visible' : ''"
+      >
         <VButton
           v-if="canPublish"
           size="xs"
@@ -171,7 +168,7 @@ const handleExpandEditDrawer = (draft: MomentComposerDraft) => {
           @click="editing = !editing"
         >
           <template #icon>
-            <LucidePencil />
+            <MingcuteEdit2Line />
           </template>
         </VButton>
         <VButton
@@ -183,11 +180,15 @@ const handleExpandEditDrawer = (draft: MomentComposerDraft) => {
           @click="handleCopyLink"
         >
           <template #icon>
-            <LucideLink />
+            <IconLink />
           </template>
         </VButton>
         <HasPermission :permissions="['uc:plugin:moments:publish', 'uc:plugin:moments:delete']">
-          <VDropdown placement="bottom-end">
+          <VDropdown
+            placement="bottom-end"
+            @show="moreMenuOpen = true"
+            @hide="moreMenuOpen = false"
+          >
             <VButton size="xs" variant="ghost" shape="circle" label="更多操作">
               <template #icon>
                 <IconMore />
@@ -217,7 +218,6 @@ const handleExpandEditDrawer = (draft: MomentComposerDraft) => {
         autofocus="end"
         @update="onUpdated"
         @cancel="editing = false"
-        @expand-drawer="handleExpandEditDrawer"
       />
       <MomentPreview
         v-else

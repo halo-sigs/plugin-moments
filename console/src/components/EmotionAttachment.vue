@@ -3,8 +3,8 @@ import type { MomentEmotion } from "@/api/generated";
 import { normalizeEmotion } from "@/utils/emotional-attachment";
 import { VTag } from "@halo-dev/components";
 import { computed } from "vue";
-import CloudSun from "~icons/lucide/cloud-sun";
-import MapPin from "~icons/lucide/map-pin";
+import MingcuteLocationLine from "~icons/mingcute/location-line";
+import MingcuteSunCloudyLine from "~icons/mingcute/sun-cloudy-line";
 
 const props = defineProps<{ value?: MomentEmotion }>();
 const emotion = computed(() => normalizeEmotion(props.value));
@@ -28,10 +28,14 @@ const emotion = computed(() => normalizeEmotion(props.value));
           : undefined
       "
     >
-      <CloudSun class=":uno: size-3.5 shrink-0" aria-hidden="true" />{{ emotion.weather }}
+      <MingcuteSunCloudyLine class=":uno: size-3.5 shrink-0" aria-hidden="true" />{{
+        emotion.weather
+      }}
     </span>
     <span v-if="emotion.location" class=":uno: inline-flex items-center gap-1.5 break-anywhere">
-      <MapPin class=":uno: size-3.5 shrink-0" aria-hidden="true" />{{ emotion.location }}
+      <MingcuteLocationLine class=":uno: size-3.5 shrink-0" aria-hidden="true" />{{
+        emotion.location
+      }}
     </span>
   </div>
 </template>

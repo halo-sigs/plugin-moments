@@ -2,8 +2,8 @@
 import type { MomentMedia } from "@/api/generated";
 import { IconClose, VButton } from "@halo-dev/components";
 import { utils } from "@halo-dev/ui-shared";
-import LucideFileAudio from "~icons/lucide/file-audio";
-import LucideFileVideo from "~icons/lucide/file-video";
+import MingcuteMusic2Line from "~icons/mingcute/music-2-line";
+import MingcuteVideoLine from "~icons/mingcute/video-line";
 
 const props = withDefaults(
   defineProps<{
@@ -70,7 +70,7 @@ const getExtname = (type?: string) => {
           v-else
           class=":uno: bg-surface-muted flex flex-col size-full items-center justify-center space-y-1"
         >
-          <LucideFileVideo />
+          <MingcuteVideoLine />
           <span class=":uno: text-control-xs text-foreground-muted">
             {{ getExtname(media.originType) }}
           </span>
@@ -86,7 +86,7 @@ const getExtname = (type?: string) => {
           v-else
           class=":uno: bg-surface-muted flex flex-col size-full items-center justify-center space-y-1"
         >
-          <LucideFileAudio />
+          <MingcuteMusic2Line />
           <span class=":uno: text-control-xs text-foreground-muted">
             {{ getExtname(media.originType) }}
           </span>

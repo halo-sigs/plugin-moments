@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { momentsConsoleApiClient, momentsUcApiClient } from "@/api";
 import type { Moment, MomentFollowUp } from "@/api/generated";
-import { Toast, VButton, VSpace } from "@halo-dev/components";
+import { IconGitBranch, Toast, VButton, VSpace } from "@halo-dev/components";
 import { stores, utils } from "@halo-dev/ui-shared";
 import { useQueryClient } from "@tanstack/vue-query";
 import { computed, nextTick, ref, watch } from "vue";
-import Sprout from "~icons/lucide/sprout";
 
 const props = defineProps<{ moment: Moment; uc: boolean }>();
+const emit = defineEmits<{
+  (event: "update:composerOpen", value: boolean): void;
+}>();
 const userStore = stores.currentUser();
 const queryClient = useQueryClient();
 
@@ -30,6 +32,10 @@ const trimmedDraft = computed(() => draftContent.value.trim());
 const canSubmit = computed(
   () => Boolean(trimmedDraft.value) && trimmedDraft.value.length <= 1000 && !saving.value
 );
+
+watch(composerOpen, (value) => {
+  emit("update:composerOpen", value);
+});
 
 watch(
   () => props.moment,
@@ -101,7 +107,7 @@ defineExpose({
 
 <template>
   <section
-    v-if="followUps.length || canAppend"
+    v-if="followUps.length || (composerOpen && canAppend)"
     class=":uno: mt-3.5"
     aria-label="后续"
     @dblclick.stop
@@ -110,7 +116,7 @@ defineExpose({
       <h3
         class=":uno: text-control-xs text-primary-strong font-medium m-0 mb-2.5 flex gap-1.5 items-center"
       >
-        <Sprout class=":uno: shrink-0 size-3.5" aria-hidden="true" />
+        <IconGitBranch class=":uno: shrink-0 size-3.5" aria-hidden="true" />
         后续（{{ followUps.length }}）
       </h3>
       <ol class=":uno: m-0 p-0 list-none space-y-3">
@@ -169,18 +175,5 @@ defineExpose({
         </VSpace>
       </div>
     </div>
-
-    <VButton
-      v-else-if="canAppend && followUps.length < 100"
-      class=":uno: mt-2"
-      size="xs"
-      variant="ghost"
-      @click="openComposer"
-    >
-      <template #icon>
-        <Sprout aria-hidden="true" />
-      </template>
-      添加后续
-    </VButton>
   </section>
 </template>

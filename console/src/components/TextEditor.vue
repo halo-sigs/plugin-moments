@@ -1,8 +1,8 @@
 <script lang="ts" setup>
+import TextEditorSkeleton, { type TextEditorMinHeight } from "@/components/TextEditorSkeleton.vue";
 import type { useTagQueryFetchProps } from "@/composables/use-tag";
 import { TagsExtension } from "@/extensions/tags";
 import { consoleApiClient, ucApiClient } from "@halo-dev/api-client";
-import { VLoading } from "@halo-dev/components";
 import {
   ExtensionsKit,
   RichTextEditor,
@@ -12,7 +12,7 @@ import {
 import { utils, type PluginModule } from "@halo-dev/ui-shared";
 import type { UseQueryReturnType } from "@tanstack/vue-query";
 import type { AxiosRequestConfig } from "axios";
-import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { onBeforeUnmount, onMounted, shallowRef, watch } from "vue";
 
 const props = withDefaults(
   defineProps<{
@@ -20,8 +20,9 @@ const props = withDefaults(
     raw?: string;
     isEmpty?: boolean;
     showToolbar?: boolean;
+    showLoadingSkeleton?: boolean;
     autofocus?: boolean | "start" | "end";
-    minHeight?: "compact" | "default" | "tall";
+    minHeight?: TextEditorMinHeight;
     tagQueryFetch: (props: useTagQueryFetchProps) => UseQueryReturnType<unknown, unknown>;
     summaryQueryKey?: string;
   }>(),
@@ -30,6 +31,7 @@ const props = withDefaults(
     raw: "",
     isEmpty: true,
     showToolbar: false,
+    showLoadingSkeleton: true,
     autofocus: false,
     minHeight: "default",
     summaryQueryKey: undefined,
@@ -41,6 +43,7 @@ const emit = defineEmits<{
   (event: "update:html", value: string): void;
   (event: "update", value: string): void;
   (event: "update:isEmpty", value: boolean | undefined): void;
+  (event: "ready"): void;
 }>();
 
 const editor = shallowRef<VueEditor>();
@@ -54,7 +57,7 @@ const customExtensions = [
   }),
 ];
 
-const isInitialized = ref(false);
+const isInitialized = shallowRef(false);
 let isUnmounted = false;
 
 /**
@@ -147,6 +150,7 @@ onMounted(async () => {
     onCreate: () => {
       isInitialized.value = true;
       emit("update:isEmpty", editor.value?.isEmpty);
+      emit("ready");
     },
   });
 });
@@ -214,17 +218,14 @@ defineExpose({
 
 <template>
   <div
+    v-if="isInitialized || showLoadingSkeleton"
     class=":uno: halo-moment-editor relative"
     :class="[
       showToolbar ? ':uno: halo-moment-editor--toolbar-visible' : '',
-      minHeight === 'tall'
-        ? ':uno: halo-moment-editor--tall'
-        : minHeight === 'compact'
-          ? ':uno: halo-moment-editor--compact'
-          : '',
+      minHeight === 'compact' ? ':uno: halo-moment-editor--compact' : '',
     ]"
   >
-    <VLoading v-if="!isInitialized" />
+    <TextEditorSkeleton v-if="!isInitialized" :min-height="minHeight" :show-toolbar="showToolbar" />
     <RichTextEditor v-else-if="editor" :editor="editor" locale="zh-CN" />
   </div>
 </template>
@@ -245,10 +246,6 @@ defineExpose({
 
     &.halo-moment-editor--compact .ProseMirror {
       min-height: 5.25rem;
-    }
-
-    &.halo-moment-editor--tall .ProseMirror {
-      min-height: 15rem;
     }
   }
 }
