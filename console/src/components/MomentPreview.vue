@@ -58,20 +58,21 @@ const vLazy = {
   },
 };
 
-const vTag = {
-  mounted: (el: HTMLElement) => {
-    const tagNodes = el.querySelectorAll("a.tag");
-    for (const node of tagNodes) {
-      node.addEventListener("click", (event) => {
-        event.preventDefault();
-        const tagName = node.textContent;
-        if (tagName) {
-          updateTagQuery(tagName);
-        }
-      });
-    }
-  },
-};
+function handleContentClick(event: MouseEvent) {
+  const target = event.target;
+  if (!(target instanceof Element)) {
+    return;
+  }
+  const tagLink = target.closest("a.tag");
+  if (!tagLink) {
+    return;
+  }
+  event.preventDefault();
+  const tagName = tagLink.textContent?.trim();
+  if (tagName) {
+    updateTagQuery(tagName);
+  }
+}
 
 const mediums = computed(() => props.moment.moment.spec.content.medium || []);
 const mediaGridColumns = computed(() => resolveMediaGridColumns(mediums.value.length));
@@ -173,9 +174,9 @@ defineOptions({
   <div class=":uno: min-w-0 relative" @dblclick="handleSwitchEdit">
     <div
       v-lazy
-      v-tag
       v-shiki
       class=":uno: halo-content halo-content-sm moment-preview-html overflow-x-auto"
+      @click="handleContentClick"
       v-html="moment.moment.spec.content.html"
     ></div>
 

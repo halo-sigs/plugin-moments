@@ -248,6 +248,8 @@ export const TagsExtension = Mark.create<TagOptions, TagStorage>({
                 return false;
               }
               if (props.event.key === "Escape") {
+                props.event.preventDefault();
+                props.event.stopPropagation();
                 dismissed = true;
                 this.storage.dismissedFrom = activeRangeFrom;
                 popup?.hide();

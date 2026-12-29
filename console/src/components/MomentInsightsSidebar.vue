@@ -179,6 +179,17 @@ function handleCellMouseEnter(date: string) {
   }
 }
 
+function handleDailyGridMouseLeave() {
+  if (!isDragging.value) {
+    hoverDate.value = null;
+  }
+}
+
+function handleCellKeyActivate(date: string) {
+  handleCellMouseDown(date);
+  isDragging.value = false;
+}
+
 function handleGlobalMouseUp() {
   if (isDragging.value) {
     isDragging.value = false;
@@ -274,6 +285,17 @@ function handleMonthMouseEnter(month: number) {
   }
 }
 
+function handleYearlyGridMouseLeave() {
+  if (!isDraggingMonth.value) {
+    hoverMonth.value = null;
+  }
+}
+
+function handleMonthKeyActivate(month: number) {
+  handleMonthMouseDown(month);
+  isDraggingMonth.value = false;
+}
+
 function resolveActiveMonthSpan(): { start: number; end: number } | null {
   const span = selectedMonthSpan.value;
   if (span && span.year === props.selectedYear) {
@@ -343,6 +365,8 @@ function handleStepPeriod(delta: number) {
   if (next === props.periodOffset) {
     return;
   }
+  hoverDate.value = null;
+  isDragging.value = false;
   emit("update:periodOffset", next);
 }
 
@@ -481,6 +505,7 @@ const todayDateKey = computed(() => formatLocalDateKey(today.value));
           class=":uno: p-[2px] flex flex-col gap-1 select-none -m-[2px]"
           role="grid"
           aria-label="瞬间活跃热力图"
+          @mouseleave="handleDailyGridMouseLeave"
         >
           <div
             v-for="(row, rowIndex) in heatmapRows"
@@ -512,6 +537,8 @@ const todayDateKey = computed(() => formatLocalDateKey(today.value));
                 :aria-pressed="isDateInActiveRange(day.date)"
                 @mousedown.prevent="handleCellMouseDown(day.date)"
                 @mouseenter="handleCellMouseEnter(day.date)"
+                @keydown.enter.prevent="handleCellKeyActivate(day.date)"
+                @keydown.space.prevent="handleCellKeyActivate(day.date)"
               />
             </div>
           </div>
@@ -565,7 +592,10 @@ const todayDateKey = computed(() => formatLocalDateKey(today.value));
           </span>
         </div>
 
-        <div class=":uno: gap-1.5 grid grid-cols-4 select-none">
+        <div
+          class=":uno: gap-1.5 grid grid-cols-4 select-none"
+          @mouseleave="handleYearlyGridMouseLeave"
+        >
           <button
             v-for="item in yearlyMonths"
             :key="item.month"
@@ -579,6 +609,8 @@ const todayDateKey = computed(() => formatLocalDateKey(today.value));
             :aria-pressed="isMonthInActiveRange(item.month)"
             @mousedown.prevent="handleMonthMouseDown(item.month)"
             @mouseenter="handleMonthMouseEnter(item.month)"
+            @keydown.enter.prevent="handleMonthKeyActivate(item.month)"
+            @keydown.space.prevent="handleMonthKeyActivate(item.month)"
           >
             <div class=":uno: flex gap-1 items-center justify-between">
               <span class=":uno: text-[11.5px] text-foreground font-semibold">

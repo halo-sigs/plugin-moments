@@ -403,7 +403,7 @@ function handleTriggerTag() {
 }
 
 function handleKeydown(event: KeyboardEvent) {
-  if (event.isComposing) {
+  if (event.isComposing || event.defaultPrevented) {
     return;
   }
   if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {

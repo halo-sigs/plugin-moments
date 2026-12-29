@@ -138,13 +138,17 @@ public class MomentsPlugin extends BasePlugin {
             }
             var normalized = rawTag.trim();
             prefixes.add(normalized);
-            var slashIndex = normalized.indexOf('/');
-            while (slashIndex > 0) {
-                var prefix = normalized.substring(0, slashIndex).trim();
-                if (StringUtils.hasText(prefix)) {
-                    prefixes.add(prefix);
+            var builder = new StringBuilder();
+            for (var segment : normalized.split("/")) {
+                var cleanSegment = segment.trim();
+                if (!StringUtils.hasText(cleanSegment)) {
+                    continue;
                 }
-                slashIndex = normalized.indexOf('/', slashIndex + 1);
+                if (!builder.isEmpty()) {
+                    builder.append('/');
+                }
+                builder.append(cleanSegment);
+                prefixes.add(builder.toString());
             }
         }
         return prefixes;

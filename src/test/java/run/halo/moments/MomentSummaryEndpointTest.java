@@ -162,6 +162,12 @@ class MomentSummaryEndpointTest {
     void extractsHierarchicalTagPrefixesWithoutFalseMatches() {
         var prefixes = MomentsPlugin.extractTagPrefixes(Set.of("开发/Halo/UI", "移动端", " "));
         assertThat(prefixes).containsExactlyInAnyOrder("开发", "开发/Halo", "开发/Halo/UI", "移动端");
+
+        var malformed = MomentsPlugin.extractTagPrefixes(Set.of("开发//Halo", "笔记/"));
+        assertThat(malformed)
+            .containsExactlyInAnyOrder("开发//Halo", "开发", "开发/Halo", "笔记/", "笔记")
+            .doesNotContain("开发/");
+
         assertThat(MomentsPlugin.extractTagPrefixes(null)).isEmpty();
     }
 

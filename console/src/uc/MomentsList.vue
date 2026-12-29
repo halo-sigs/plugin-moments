@@ -261,12 +261,16 @@ const statusFilterSummary = computed(() => {
 });
 
 const dateRangeSummary = computed(() => {
-  if (!momentsRangeTime.value?.start) {
+  const range = effectiveDateRange.value;
+  if (!range?.start) {
     return undefined;
   }
-  const { start, end } = momentsRangeTime.value;
+  const { start, end } = range;
   if (!end) {
     return `${start} ~ …`;
+  }
+  if (start === end) {
+    return start;
   }
   if (start.slice(0, 4) === end.slice(0, 4)) {
     return `${start} ~ ${end.slice(5)}`;
@@ -634,7 +638,7 @@ usePluginShikiScriptLoader();
                   </VFilterBarItem>
                   <VFilterDateRangeDropdown
                     v-if="!isCompactViewport"
-                    :model-value="momentsRangeTime"
+                    :model-value="effectiveDateRange"
                     label="日期"
                     locale="zh-CN"
                     :presets="datePresets"
@@ -643,9 +647,9 @@ usePluginShikiScriptLoader();
                   <VFilterBarItem
                     v-else
                     label="日期"
-                    :active="Boolean(momentsRangeTime?.start)"
+                    :active="hasDateFilter"
                     :summary="dateRangeSummary"
-                    @clear="momentsRangeTime = undefined"
+                    @clear="handleRangeChange(undefined)"
                   >
                     <template #panel="{ close }">
                       <div class=":uno: flex flex-col">
@@ -664,7 +668,7 @@ usePluginShikiScriptLoader();
                         </div>
                         <div class=":uno: flex justify-center overflow-x-auto">
                           <VDateRangePickerPanel
-                            :model-value="momentsRangeTime"
+                            :model-value="effectiveDateRange"
                             :number-of-months="1"
                             locale="zh-CN"
                             @update:model-value="handleCompactRangeChange($event, close)"

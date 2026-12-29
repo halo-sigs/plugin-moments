@@ -486,6 +486,17 @@ function setMenuOpen(key: string, open: boolean) {
     openMenuKey.value = null;
   }
 }
+
+function isCommentMenuOpen(): boolean {
+  return openMenuKey.value === `comment:${commentName.value}`;
+}
+
+function isReplyMenuOpen(replyName?: string): boolean {
+  if (!replyName) {
+    return false;
+  }
+  return openMenuKey.value === `reply:${replyName}`;
+}
 </script>
 
 <template>
@@ -563,8 +574,7 @@ function setMenuOpen(key: string, open: boolean) {
               v-if="canManage"
               class=":uno: moment-comment-actions flex shrink-0 gap-1 items-center"
               :class="{
-                ':uno: moment-comment-actions--visible':
-                  isCommentPending || openMenuKey === `:uno: comment:{commentName}`,
+                ':uno: moment-comment-actions--visible': isCommentPending || isCommentMenuOpen(),
               }"
             >
               <VButton
@@ -746,8 +756,7 @@ function setMenuOpen(key: string, open: boolean) {
                   class=":uno: moment-comment-actions flex shrink-0 gap-1 items-center"
                   :class="{
                     ':uno: moment-comment-actions--visible':
-                      !reply.reply.spec.approved ||
-                      openMenuKey === `:uno: reply:{reply.reply.metadata.name}`,
+                      !reply.reply.spec.approved || isReplyMenuOpen(reply.reply.metadata.name),
                   }"
                 >
                   <VButton
