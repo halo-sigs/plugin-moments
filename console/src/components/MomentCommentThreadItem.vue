@@ -80,6 +80,10 @@ const loadingEditKey = ref<string | null>(null);
 const savingEdit = ref(false);
 const editTextareaRef = ref<HTMLTextAreaElement | null>(null);
 
+function setEditTextareaRef(el: unknown) {
+  editTextareaRef.value = el instanceof HTMLTextAreaElement ? el : null;
+}
+
 const isReplyingHere = computed(() => props.activeReplyTarget?.commentName === commentName.value);
 
 watch(pendingReplyCount, (nextCount, prevCount) => {
@@ -339,6 +343,10 @@ async function handleStartEdit(kind: "comment" | "reply", name: string) {
         ? await coreApiClient.content.comment.getComment({ name })
         : await coreApiClient.content.reply.getReply({ name });
     const latest = response.data;
+    if (latest.metadata.deletionTimestamp) {
+      Toast.warning("该内容正在删除中，无法编辑");
+      return;
+    }
     const version = latest.metadata.version;
     if (version === undefined || version === null) {
       Toast.error("无法获取最新版本，请刷新后重试");
@@ -615,7 +623,7 @@ function setMenuOpen(key: string, open: boolean) {
             class=":uno: mt-1.5 p-2 border border-primary rounded-base bg-surface ring-2 ring-primary/15"
           >
             <textarea
-              ref="editTextareaRef"
+              :ref="setEditTextareaRef"
               v-model="editState.text"
               rows="2"
               :disabled="savingEdit"
@@ -802,7 +810,7 @@ function setMenuOpen(key: string, open: boolean) {
                 class=":uno: mt-1.5 p-2 border border-primary rounded-base bg-surface ring-2 ring-primary/15"
               >
                 <textarea
-                  ref="editTextareaRef"
+                  :ref="setEditTextareaRef"
                   v-model="editState.text"
                   rows="2"
                   :disabled="savingEdit"

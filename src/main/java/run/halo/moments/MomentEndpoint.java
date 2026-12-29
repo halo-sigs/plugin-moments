@@ -6,12 +6,7 @@ import static org.springdoc.core.fn.builders.parameter.Builder.parameterBuilder;
 import static org.springdoc.core.fn.builders.requestbody.Builder.requestBodyBuilder;
 
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
-import java.time.DateTimeException;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeParseException;
 import lombok.AllArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 import org.springdoc.core.fn.builders.schema.Builder;
@@ -163,44 +158,9 @@ public class MomentEndpoint implements CustomEndpoint {
     }
 
     private Mono<ServerResponse> getSummary(ServerRequest request) {
-        var days = parseDays(request.queryParam("days").orElse(null));
-        var zoneId = parseZoneId(request.queryParam("timezone").orElse(null));
-        var endDate = parseEndDate(request.queryParam("endDate").orElse(null));
-        return momentService.getSummary(days, zoneId, null, endDate)
+        var params = MomentSummaryParams.from(request);
+        return momentService.getSummary(params.days(), params.zoneId(), null, params.endDate())
             .flatMap(summary -> ServerResponse.ok().bodyValue(summary));
-    }
-
-    private LocalDate parseEndDate(String rawEndDate) {
-        if (StringUtils.isBlank(rawEndDate)) {
-            return null;
-        }
-        try {
-            return LocalDate.parse(rawEndDate.trim());
-        } catch (DateTimeParseException ignored) {
-            return null;
-        }
-    }
-
-    private int parseDays(String rawDays) {
-        if (StringUtils.isBlank(rawDays)) {
-            return 84;
-        }
-        try {
-            return Math.min(Math.max(Integer.parseInt(rawDays.trim()), 1), 366);
-        } catch (NumberFormatException ignored) {
-            return 84;
-        }
-    }
-
-    private ZoneId parseZoneId(String rawTimezone) {
-        if (StringUtils.isBlank(rawTimezone)) {
-            return ZoneOffset.UTC;
-        }
-        try {
-            return ZoneId.of(rawTimezone.trim());
-        } catch (DateTimeException ignored) {
-            return ZoneOffset.UTC;
-        }
     }
 
     @Override

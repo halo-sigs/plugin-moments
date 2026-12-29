@@ -22,6 +22,7 @@ import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import reactor.core.publisher.Mono;
 import run.halo.app.extension.Metadata;
+import run.halo.app.infra.AnonymousUserConst;
 import run.halo.moments.Moment;
 import run.halo.moments.MomentSummary;
 import run.halo.moments.followup.MomentFollowUpService;
@@ -162,6 +163,21 @@ class UcMomentEndpointTest {
             .webFilter((exchange, chain) -> chain.filter(exchange).contextWrite(
                 ReactiveSecurityContextHolder.withAuthentication(
                     new UsernamePasswordAuthenticationToken("   ", ""))))
+            .build();
+
+        client.get().uri("/moments/summary")
+            .exchange()
+            .expectStatus().isUnauthorized();
+    }
+
+    @Test
+    void summaryRejectsAnonymousUserPrincipal() {
+        var endpoint = new UcMomentEndpoint(mock(MomentService.class), mock(RoleService.class),
+            mock(MomentFollowUpService.class));
+        var client = WebTestClient.bindToRouterFunction(endpoint.endpoint())
+            .webFilter((exchange, chain) -> chain.filter(exchange).contextWrite(
+                ReactiveSecurityContextHolder.withAuthentication(
+                    new UsernamePasswordAuthenticationToken(AnonymousUserConst.PRINCIPAL, ""))))
             .build();
 
         client.get().uri("/moments/summary")

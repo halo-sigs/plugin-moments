@@ -130,6 +130,19 @@ watch(
       hoverMonth.value = null;
       isDraggingMonth.value = false;
       selectedMonthSpan.value = null;
+      return;
+    }
+
+    const span = selectedMonthSpan.value;
+    if (span) {
+      const expected = resolveMonthRangeDates(span.year, span.start, span.end);
+      const matchesSpan = expected.start === nextRange.start && expected.end === nextRange.end;
+      if (!matchesSpan) {
+        pendingStartMonth.value = null;
+        hoverMonth.value = null;
+        isDraggingMonth.value = false;
+        selectedMonthSpan.value = null;
+      }
     }
   }
 );

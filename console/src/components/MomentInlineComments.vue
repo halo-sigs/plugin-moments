@@ -9,6 +9,7 @@ import { consoleApiClient, coreApiClient, type ListedCommentList } from "@halo-d
 import { IconClose, IconRefreshLine, Toast, VButton, VLoading } from "@halo-dev/components";
 import { utils } from "@halo-dev/ui-shared";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
+import { chunk } from "es-toolkit";
 import { computed, nextTick, ref, watch } from "vue";
 import LucideCheck from "~icons/lucide/check";
 import LucideLock from "~icons/lucide/lock";
@@ -64,6 +65,7 @@ const {
 
 const rawComments = computed(() => commentsData.value?.items ?? []);
 const totalComments = computed(() => commentsData.value?.total ?? 0);
+const hasMoreComments = computed(() => totalComments.value > rawComments.value.length);
 const pendingSummary = computed(() => countPendingInComments(rawComments.value));
 
 const visibleComments = computed(() => {
@@ -96,12 +98,12 @@ async function handleApproveAll() {
   const approvedTime = new Date().toISOString();
 
   try {
-    const patchTasks: Array<Promise<unknown>> = [];
+    const patchFactories: Array<() => Promise<unknown>> = [];
 
     for (const item of rawComments.value) {
       const name = item.comment.metadata.name;
       if (!item.comment.spec.approved) {
-        patchTasks.push(
+        patchFactories.push(() =>
           coreApiClient.content.comment.patchComment({
             name,
             jsonPatchInner: [
@@ -120,9 +122,10 @@ async function handleApproveAll() {
         });
         for (const replyItem of replyPage.items ?? []) {
           if (!replyItem.reply.spec.approved) {
-            patchTasks.push(
+            const replyName = replyItem.reply.metadata.name;
+            patchFactories.push(() =>
               coreApiClient.content.reply.patchReply({
-                name: replyItem.reply.metadata.name,
+                name: replyName,
                 jsonPatchInner: [
                   { op: "add", path: "/spec/approved", value: true },
                   { op: "add", path: "/spec/approvedTime", value: approvedTime },
@@ -134,9 +137,12 @@ async function handleApproveAll() {
       }
     }
 
-    if (patchTasks.length > 0) {
-      await Promise.all(patchTasks);
-      Toast.success("已全部审核通过");
+    if (patchFactories.length > 0) {
+      const batches = chunk(patchFactories, 5);
+      for (const batch of batches) {
+        await Promise.all(batch.map((runPatch) => runPatch()));
+      }
+      Toast.success(hasMoreComments.value ? "已通过当前已加载的待审评论" : "已全部审核通过");
     }
     filterMode.value = "all";
     refreshAllComments();
@@ -269,7 +275,7 @@ function handleRootKeydown(event: KeyboardEvent) {
           <template #icon>
             <LucideCheck />
           </template>
-          全部通过
+          {{ hasMoreComments ? "通过当前待审" : "全部通过" }}
         </VButton>
         <VButton
           size="xs"

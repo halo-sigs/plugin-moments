@@ -32,9 +32,14 @@ const props = defineProps({
     >,
     required: true,
   },
+  summaryQueryKey: {
+    type: String,
+    default: undefined,
+  },
 });
 
 const queryClient = useQueryClient();
+const listContainerRef = ref<HTMLElement | null>(null);
 const selectedIndex = ref(0);
 const queryRef = toRef(props, "query");
 const debouncedKeyword = useDebounce(queryRef, 120);
@@ -45,10 +50,12 @@ const { data: tags } = props.tagQueryFetch({
 
 const tagCountsMap = computed(() => {
   const map = new Map<string, number>();
-  const summaryCaches = [
-    ...queryClient.getQueriesData<MomentSummary>({ queryKey: ["plugin:moments:summary"] }),
-    ...queryClient.getQueriesData<MomentSummary>({ queryKey: ["plugin:moments:uc:summary"] }),
-  ];
+  if (!props.summaryQueryKey) {
+    return map;
+  }
+  const summaryCaches = queryClient.getQueriesData<MomentSummary>({
+    queryKey: [props.summaryQueryKey],
+  });
   for (const [, summary] of summaryCaches) {
     if (!summary?.tags) {
       continue;
@@ -201,7 +208,9 @@ function getItemIndex(kind: "create" | "tag", name: string): number {
 
 function scrollToSelected() {
   nextTick(() => {
-    const el = document.getElementById(`moment-tag-option-${selectedIndex.value}`);
+    const el = listContainerRef.value?.querySelector<HTMLElement>(
+      `[data-tag-option-index="${selectedIndex.value}"]`
+    );
     if (el) {
       el.scrollIntoView({
         block: "nearest",
@@ -252,6 +261,7 @@ defineExpose({
   <div>
     <div
       v-if="flatItems.length > 0"
+      ref="listContainerRef"
       class=":uno: moment-tag-popover border border-border rounded-lg bg-surface-elevated w-68 shadow-lg overflow-hidden"
       role="listbox"
       aria-label="标签建议"
@@ -266,10 +276,10 @@ defineExpose({
           </div>
           <button
             v-for="item in section.items"
-            :id="`moment-tag-option-${getItemIndex('tag', item.name)}`"
             :key="item.name"
             type="button"
             role="option"
+            :data-tag-option-index="getItemIndex('tag', item.name)"
             :aria-selected="selectedIndex === getItemIndex('tag', item.name)"
             class=":uno: text-control-xs px-2 py-1.5 text-left rounded-base border-none flex gap-2 w-full cursor-pointer transition-colors items-center justify-between"
             :class="
@@ -310,9 +320,9 @@ defineExpose({
         :class="groupedSections.length > 0 ? ':uno: border-t border-border' : ''"
       >
         <button
-          :id="`moment-tag-option-${createItemIndex}`"
           type="button"
           role="option"
+          :data-tag-option-index="createItemIndex"
           :aria-selected="selectedIndex === createItemIndex"
           class=":uno: text-control-xs px-2 py-1.5 text-left rounded-base border-none flex gap-2 w-full cursor-pointer transition-colors items-center justify-between"
           :class="

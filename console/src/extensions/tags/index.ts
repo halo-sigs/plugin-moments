@@ -1,5 +1,6 @@
 import type { useTagQueryFetchProps } from "@/composables/use-tag";
 import {
+  InputRule,
   Mark,
   PluginKey,
   VueRenderer,
@@ -18,6 +19,11 @@ import TagsExtensionView from "./TagsExtensionView.vue";
 export interface TagOptions {
   HTMLAttributes: Record<string, unknown>;
   tagQueryFetch: (props: useTagQueryFetchProps) => UseQueryReturnType<unknown, unknown>;
+  summaryQueryKey?: string;
+}
+
+export interface TagStorage {
+  dismissedFrom: number | null;
 }
 
 declare module "@halo-dev/richtext-editor" {
@@ -31,13 +37,19 @@ declare module "@halo-dev/richtext-editor" {
   }
 }
 
-export const inputRegex = /#([\u4E00-\u9FFFa-zA-Z0-9/_-]+)(?<!#\S)[ \u00a0]$/;
-export const pasteRegex = /#([\u4E00-\u9FFFa-zA-Z0-9/_-]+)(?<!#\S)[ \u00a0]/g;
+export const inputRegex = /(?<=^|[ \u00a0])#([\u4E00-\u9FFFa-zA-Z0-9/_-]+)[ \u00a0]$/;
+export const pasteRegex = /(?<=^|[ \u00a0])#([\u4E00-\u9FFFa-zA-Z0-9/_-]+)[ \u00a0]/g;
 
-export const TagsExtension = Mark.create<TagOptions>({
+export const TagsExtension = Mark.create<TagOptions, TagStorage>({
   name: "tag",
 
   priority: 1000,
+
+  addStorage() {
+    return {
+      dismissedFrom: null,
+    };
+  },
 
   addOptions() {
     return {
@@ -47,6 +59,7 @@ export const TagsExtension = Mark.create<TagOptions>({
       tagQueryFetch: () => {
         throw new Error("tagQueryFetch is not defined");
       },
+      summaryQueryKey: undefined,
     };
   },
 
@@ -105,14 +118,24 @@ export const TagsExtension = Mark.create<TagOptions>({
   },
 
   addInputRules() {
+    const baseRule = markInputRule({
+      find: inputRegex,
+      type: this.type,
+      getAttributes(match) {
+        return {
+          tagText: match[1],
+        };
+      },
+    });
     return [
-      markInputRule({
-        find: inputRegex,
-        type: this.type,
-        getAttributes(match) {
-          return {
-            tagText: match[1],
-          };
+      new InputRule({
+        find: baseRule.find,
+        handler: (ruleProps) => {
+          if (this.storage.dismissedFrom === ruleProps.range.from) {
+            this.storage.dismissedFrom = null;
+            return null;
+          }
+          return baseRule.handler(ruleProps);
         },
       }),
     ];
@@ -159,6 +182,7 @@ export const TagsExtension = Mark.create<TagOptions>({
           let component: VueRenderer | null = null;
           let popup: Instance | null = null;
           let dismissed = false;
+          let activeRangeFrom: number | null = null;
 
           const cleanup = () => {
             popup?.destroy();
@@ -166,13 +190,20 @@ export const TagsExtension = Mark.create<TagOptions>({
             component?.destroy();
             component = null;
             dismissed = false;
+            activeRangeFrom = null;
           };
 
           return {
             onStart: (props: SuggestionProps<unknown, string>) => {
               dismissed = false;
+              this.storage.dismissedFrom = null;
+              activeRangeFrom = props.range.from;
               component = new VueRenderer(TagsExtensionView, {
-                props: { ...props, tagQueryFetch: this.options.tagQueryFetch },
+                props: {
+                  ...props,
+                  tagQueryFetch: this.options.tagQueryFetch,
+                  summaryQueryKey: this.options.summaryQueryKey,
+                },
                 editor: props.editor,
               });
 
@@ -196,7 +227,12 @@ export const TagsExtension = Mark.create<TagOptions>({
             },
 
             onUpdate: (props: SuggestionProps<unknown, string>) => {
-              component?.updateProps({ ...props, tagQueryFetch: this.options.tagQueryFetch });
+              activeRangeFrom = props.range.from;
+              component?.updateProps({
+                ...props,
+                tagQueryFetch: this.options.tagQueryFetch,
+                summaryQueryKey: this.options.summaryQueryKey,
+              });
 
               if (dismissed || !props.clientRect || !popup) {
                 return;
@@ -213,6 +249,7 @@ export const TagsExtension = Mark.create<TagOptions>({
               }
               if (props.event.key === "Escape") {
                 dismissed = true;
+                this.storage.dismissedFrom = activeRangeFrom;
                 popup?.hide();
                 return true;
               }

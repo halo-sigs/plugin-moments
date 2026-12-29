@@ -96,6 +96,7 @@ function fetchMyMomentsSummary(
       ...options?.params,
       days: params?.days,
       timezone: params?.timezone,
+      endDate: params?.endDate,
     },
   });
 }

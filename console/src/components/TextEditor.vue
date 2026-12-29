@@ -23,6 +23,7 @@ const props = withDefaults(
     autofocus?: boolean | "start" | "end";
     minHeight?: "compact" | "default" | "tall";
     tagQueryFetch: (props: useTagQueryFetchProps) => UseQueryReturnType<unknown, unknown>;
+    summaryQueryKey?: string;
   }>(),
   {
     html: "",
@@ -31,6 +32,7 @@ const props = withDefaults(
     showToolbar: false,
     autofocus: false,
     minHeight: "default",
+    summaryQueryKey: undefined,
   }
 );
 
@@ -48,6 +50,7 @@ const supportedPluginNames = ["editor-hyperlink-card", "hybrid-edit-block", "shi
 const customExtensions = [
   TagsExtension.configure({
     tagQueryFetch: props.tagQueryFetch,
+    summaryQueryKey: props.summaryQueryKey,
   }),
 ];
 

@@ -15,53 +15,12 @@ function loadInsightsUtils() {
   return exports;
 }
 
-test("buildHeatmapWeeks generates 12 columns ending on today with accurate levels", () => {
-  const { buildHeatmapWeeks, resolveHeatmapLevel } = loadInsightsUtils();
-  const today = new Date(2026, 11, 26); // 2026-12-26
-  const weeks = buildHeatmapWeeks(
-    {
-      "2026-12-26": 5,
-      "2026-12-25": 3,
-      "2026-12-24": 2,
-      "2026-12-23": 1,
-    },
-    12,
-    today
-  );
-
-  assert.equal(weeks.length, 12);
-  assert.equal(
-    weeks.reduce((sum, col) => sum + col.days.length, 0),
-    84
-  );
-
-  const lastWeek = weeks[weeks.length - 1];
-  const lastDay = lastWeek.days[lastWeek.days.length - 1];
-  assert.equal(lastDay.date, "2026-12-26");
-  assert.equal(lastDay.isToday, true);
-  assert.equal(lastDay.count, 5);
-  assert.equal(lastDay.level, 4);
-
-  const labeledCols = weeks
-    .map((week, idx) => (week.monthLabel ? idx : -1))
-    .filter((idx) => idx >= 0);
-  for (let i = 1; i < labeledCols.length; i++) {
-    assert.ok(labeledCols[i] - labeledCols[i - 1] >= 2);
-  }
-
-  assert.equal(resolveHeatmapLevel(0), 0);
-  assert.equal(resolveHeatmapLevel(1), 1);
-  assert.equal(resolveHeatmapLevel(2), 2);
-  assert.equal(resolveHeatmapLevel(4), 3);
-  assert.equal(resolveHeatmapLevel(5), 4);
-});
-
-test("buildHeatmapRows orders 84 days horizontally left-to-right across 7 rows of 12", () => {
-  const { buildHeatmapRows } = loadInsightsUtils();
+test("buildHeatmapRows orders 84 days horizontally left-to-right across 7 rows of 12 with accurate levels", () => {
+  const { buildHeatmapRows, resolveHeatmapLevel } = loadInsightsUtils();
   const today = new Date(2026, 11, 28); // 2026-12-28
   const rows = buildHeatmapRows(
     {
-      "2026-12-28": 4,
+      "2026-12-28": 5,
       "2026-12-27": 2,
     },
     84,
@@ -85,10 +44,17 @@ test("buildHeatmapRows orders 84 days horizontally left-to-right across 7 rows o
   assert.equal(lastRow.days[lastRow.days.length - 2].date, "2026-12-27");
   assert.equal(lastRow.days[lastRow.days.length - 1].date, "2026-12-28");
   assert.equal(lastRow.days[lastRow.days.length - 1].isToday, true);
-  assert.equal(lastRow.days[lastRow.days.length - 1].level, 3);
+  assert.equal(lastRow.days[lastRow.days.length - 1].count, 5);
+  assert.equal(lastRow.days[lastRow.days.length - 1].level, 4);
 
   const labels = rows.map((row) => row.monthLabel).filter(Boolean);
   assert.deepEqual(labels, ["10月", "11月", "12月"]);
+
+  assert.equal(resolveHeatmapLevel(0), 0);
+  assert.equal(resolveHeatmapLevel(1), 1);
+  assert.equal(resolveHeatmapLevel(2), 2);
+  assert.equal(resolveHeatmapLevel(4), 3);
+  assert.equal(resolveHeatmapLevel(5), 4);
 });
 
 test("buildTagTree aggregates slash-delimited tags and supports filtering", () => {

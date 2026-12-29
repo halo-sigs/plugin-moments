@@ -7,11 +7,6 @@ export interface HeatmapDayCell {
   isToday: boolean;
 }
 
-export interface HeatmapWeekColumn {
-  monthLabel?: string;
-  days: HeatmapDayCell[];
-}
-
 export interface HeatmapRow {
   monthLabel?: string;
   days: HeatmapDayCell[];
@@ -133,65 +128,6 @@ export function resolveHeatmapLevel(count: number): 0 | 1 | 2 | 3 | 4 {
     return 3;
   }
   return 4;
-}
-
-/**
- * Builds column-oriented heatmap data covering `weeks` trailing weeks ending on `endDate`.
- *
- * @param dailyCounts Map of `YYYY-MM-DD` date strings to daily counts.
- * @param weeks Number of 7-day columns to generate (defaults to 12).
- * @param endDate Inclusive end local date of the window (defaults to today).
- * @param today Reference local date representing real today for the today-border highlight.
- * @returns Ordered week columns from oldest to newest.
- */
-export function buildHeatmapWeeks(
-  dailyCounts: Record<string, number> = {},
-  weeks = 12,
-  endDate: Date = new Date(),
-  today: Date = endDate
-): HeatmapWeekColumn[] {
-  const safeWeeks = Math.max(1, Math.min(weeks, 52));
-  const totalDays = safeWeeks * 7;
-  const anchor = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate());
-  const todayKey = formatLocalDateKey(
-    new Date(today.getFullYear(), today.getMonth(), today.getDate())
-  );
-
-  const flatCells: HeatmapDayCell[] = [];
-  for (let offset = totalDays - 1; offset >= 0; offset--) {
-    const day = new Date(anchor);
-    day.setDate(anchor.getDate() - offset);
-    const key = formatLocalDateKey(day);
-    const count = dailyCounts[key] || 0;
-    flatCells.push({
-      date: key,
-      count,
-      level: resolveHeatmapLevel(count),
-      isToday: key === todayKey,
-    });
-  }
-
-  const columns: HeatmapWeekColumn[] = [];
-  let lastMonth = -1;
-  let lastLabelCol = -3;
-  for (let col = 0; col < safeWeeks; col++) {
-    const days = flatCells.slice(col * 7, col * 7 + 7);
-    const firstDate = days[0]?.date;
-    let monthLabel: string | undefined;
-    if (firstDate) {
-      const monthNumber = Number(firstDate.slice(5, 7));
-      if (monthNumber !== lastMonth) {
-        lastMonth = monthNumber;
-        if (col - lastLabelCol >= 2) {
-          monthLabel = `${monthNumber}月`;
-          lastLabelCol = col;
-        }
-      }
-    }
-    columns.push({ monthLabel, days });
-  }
-
-  return columns;
 }
 
 /**

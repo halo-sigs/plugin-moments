@@ -418,6 +418,7 @@ defineExpose({
       :autofocus="autofocus || (isUpdateMode ? 'end' : false)"
       :min-height="inDrawer ? 'tall' : isUpdateMode ? 'compact' : 'default'"
       :tag-query-fetch="useUCTagQueryFetch"
+      summary-query-key="plugin:moments:uc:summary"
       tabindex="-1"
       @keydown="handleKeydown"
     />
