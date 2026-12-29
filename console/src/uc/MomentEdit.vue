@@ -1,24 +1,27 @@
 <script lang="ts" setup>
 import { momentsUcApiClient } from "@/api";
-import type { Moment, MomentMedia, MomentMediaTypeEnum } from "@/api/generated";
+import type { Moment, MomentMedia } from "@/api/generated";
 import EmotionAttachmentEditor from "@/components/EmotionAttachmentEditor.vue";
-import MediaCard from "@/components/MediaCard.vue";
+import MomentMediaList from "@/components/MomentMediaList.vue";
+import MomentMediaPicker from "@/components/MomentMediaPicker.vue";
 import ReleaseTimePicker from "@/components/ReleaseTimePicker.vue";
 import TextEditorSkeleton, { type TextEditorMinHeight } from "@/components/TextEditorSkeleton.vue";
+import { useMomentMedia } from "@/composables/use-moment-media";
 import { useUCTagQueryFetch } from "@/composables/use-tag";
 import { normalizeEmotion } from "@/utils/emotional-attachment";
+import { ucApiClient } from "@halo-dev/api-client";
 import {
   IconEye,
   IconEyeOff,
-  IconImageAddLine,
   IconSendPlaneFill,
   Toast,
   VButton,
   VCard,
   VTag,
 } from "@halo-dev/components";
-import type { AttachmentLike } from "@halo-dev/ui-shared";
+import { utils } from "@halo-dev/ui-shared";
 import { useQueryClient } from "@tanstack/vue-query";
+import type { AxiosRequestConfig } from "axios";
 import { cloneDeep } from "es-toolkit";
 import { computed, defineAsyncComponent, ref, shallowRef, toRaw } from "vue";
 import MingcuteHashtagLine from "~icons/mingcute/hashtag-line";
@@ -100,7 +103,6 @@ const releaseTimeChanged = computed(() => {
 
 const saving = ref<boolean>(false);
 const emotionLoading = ref(false);
-const attachmentSelectorModal = ref(false);
 const isUpdateMode = computed(() => !!formState.value.metadata.creationTimestamp);
 const editorMinHeight = computed<TextEditorMinHeight>(() =>
   isUpdateMode.value ? "compact" : "default"
@@ -108,12 +110,57 @@ const editorMinHeight = computed<TextEditorMinHeight>(() =>
 const isEditorEmpty = ref<boolean>(true);
 const normalizedEmotion = computed(() => normalizeEmotion(formState.value.spec.emotion));
 
+const canUploadMedia = computed(() => utils.permission.has(["uc:attachments:manage"]));
+const canSelectAttachment = computed(() =>
+  utils.permission.has(["uc:attachments:manage", "system:attachments:view"])
+);
+
+const formMedium = computed<MomentMedia[] | undefined>({
+  get: () => formState.value.spec.content.medium,
+  set: (value) => {
+    formState.value.spec.content.medium = value;
+  },
+});
+
+async function handleUploadMedia(file: File, options?: AxiosRequestConfig) {
+  const { data } = await ucApiClient.storage.attachment.uploadAttachmentForUc(
+    {
+      file,
+    },
+    options
+  );
+  return data;
+}
+
+const {
+  items: mediaItems,
+  maxCount: uploadMediumNum,
+  remainingSlots: remainingMediaSlots,
+  isUploading: isUploadingMedia,
+  addAttachments: onAttachmentsSelect,
+  addFiles: onFilesSelect,
+  uploadAll: uploadPendingMedia,
+  retryItem: retryMediaUpload,
+  reorderByIds: reorderMediaByIds,
+  removeItem: removeMediaItem,
+  reset: resetMedia,
+} = useMomentMedia({
+  medium: formMedium,
+  uploadFile: handleUploadMedia,
+  onWarning: (message) => Toast.warning(message),
+  onError: (message) => Toast.error(message),
+});
+
 const handlerCreateOrUpdateMoment = async () => {
   if (saveDisable.value) {
     return;
   }
   try {
     saving.value = true;
+    const uploaded = await uploadPendingMedia();
+    if (!uploaded) {
+      return;
+    }
     queryEditorTags();
     formState.value.spec.emotion = normalizeEmotion(formState.value.spec.emotion);
     if (isUpdateMode.value) {
@@ -191,95 +238,17 @@ const handleReset = () => {
   formState.value = toRaw(cloneDeep(initMoment));
   releaseTime.value = null;
   isEditorEmpty.value = true;
-};
-
-const supportImageTypes: string[] = [
-  "image/apng",
-  "image/avif",
-  "image/bmp",
-  "image/gif",
-  "image/x-icon",
-  "image/jpg",
-  "image/jpeg",
-  "image/png",
-  "image/svg+xml",
-  "image/tiff",
-  "image/webp",
-];
-
-const supportVideoTypes: string[] = ["video/*"];
-const supportAudioTypes: string[] = ["audio/*"];
-const accepts = [...supportImageTypes, ...supportVideoTypes, ...supportAudioTypes];
-
-const mediumWhitelist: Map<string, MomentMediaTypeEnum> = new Map([
-  ["image", "PHOTO"],
-  ["video", "VIDEO"],
-  ["audio", "AUDIO"],
-]);
-
-const onAttachmentsSelect = async (attachments: AttachmentLike[]) => {
-  const medias: {
-    url: string;
-    cover?: string;
-    displayName?: string;
-    type?: string;
-  }[] = attachments
-    .map((attachment) => {
-      if (typeof attachment === "string") {
-        return {
-          url: attachment,
-          cover: attachment,
-        };
-      }
-      if ("url" in attachment) {
-        return {
-          url: attachment.url,
-          cover: attachment.url,
-        };
-      }
-      if ("spec" in attachment) {
-        return {
-          url: attachment.status?.permalink,
-          cover: attachment.status?.permalink,
-          displayName: attachment.spec.displayName,
-          type: attachment.spec.mediaType,
-        };
-      }
-    })
-    .filter(Boolean) as {
-    url: string;
-    cover?: string;
-    displayName?: string;
-    type?: string;
-  }[];
-  if (!formState.value.spec.content.medium) {
-    formState.value.spec.content.medium = [];
-  }
-  medias.forEach((media) => {
-    if (!addMediumVerify(media)) {
-      return;
-    }
-    if (!media.type) {
-      return;
-    }
-    const fileType = media.type.split("/")[0];
-    formState.value.spec.content.medium?.push({
-      type: mediumWhitelist.get(fileType),
-      url: media.url,
-      originType: media.type,
-    } as MomentMedia);
-  });
+  resetMedia([]);
 };
 
 const saveDisable = computed(() => {
-  if (saving.value || emotionLoading.value) {
+  if (saving.value || emotionLoading.value || isUploadingMedia.value) {
     return true;
   }
   if (normalizeEmotion(formState.value.spec.emotion)) {
     return false;
   }
-  const medium = formState.value.spec.content.medium;
-  if (medium !== undefined && medium.length > 0 && medium.length <= 9) {
+  if (mediaItems.value.length > 0 && mediaItems.value.length <= uploadMediumNum) {
     return false;
   }
   if (!isEditorEmpty.value) {
@@ -302,48 +271,8 @@ const saveDisable = computed(() => {
   return true;
 });
 
-const removeMedium = (media: MomentMedia) => {
-  const formMedium = formState.value.spec.content.medium;
-  if (!formMedium) {
-    return;
-  }
-  const index: number = formMedium.indexOf(media);
-  if (index > -1) {
-    formMedium.splice(index, 1);
-  }
-};
-
 const handlerCancel = () => {
   emit("cancel");
-};
-
-const uploadMediumNum = 9;
-
-const addMediumVerify = (media?: {
-  url: string;
-  cover?: string;
-  displayName?: string;
-  type?: string;
-}) => {
-  const formMedium = formState.value.spec.content.medium;
-  if (!formMedium || formMedium.length == 0) {
-    return true;
-  }
-
-  if (formMedium.length >= uploadMediumNum) {
-    Toast.warning("最多允许添加 " + uploadMediumNum + " 个附件");
-    return false;
-  }
-
-  if (media) {
-    const hasDuplicate = formMedium.some((item) => item.url === media.url);
-    if (hasDuplicate) {
-      Toast.warning("已过滤重复添加的附件");
-      return false;
-    }
-  }
-
-  return true;
 };
 
 function handleToggleVisible() {
@@ -379,15 +308,6 @@ function handleKeydown(event: KeyboardEvent) {
     overflow="visible"
     class=":uno: shrink transition-all focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20"
   >
-    <AttachmentSelectorModal
-      v-if="attachmentSelectorModal"
-      v-permission="['uc:attachments:manage', 'system:attachments:view']"
-      :min="1"
-      :max="9"
-      :accepts="accepts"
-      @select="onAttachmentsSelect"
-      @close="attachmentSelectorModal = false"
-    />
     <TextEditorSkeleton
       v-if="!isEditorReady"
       :min-height="editorMinHeight"
@@ -409,23 +329,14 @@ function handleKeydown(event: KeyboardEvent) {
       @keydown="handleKeydown"
     />
 
-    <div
-      v-if="formState.spec.content.medium?.length"
-      class=":uno: px-3.5 pb-2.5 flex flex-wrap gap-2 items-center"
-    >
-      <ul class=":uno: m-0 p-0 list-none flex flex-wrap gap-2" role="list">
-        <li
-          v-for="(media, index) in formState.spec.content.medium"
-          :key="`${media.url}-${index}`"
-          class=":uno: border border-border rounded-base size-18 overflow-hidden"
-        >
-          <MediaCard :media="media" @remove="removeMedium" />
-        </li>
-      </ul>
-      <span class=":uno: text-control-xs text-foreground-muted tabular-nums">
-        {{ formState.spec.content.medium.length }} / {{ uploadMediumNum }}
-      </span>
-    </div>
+    <MomentMediaList
+      :items="mediaItems"
+      :max-count="uploadMediumNum"
+      :disabled="saving"
+      @remove="removeMediaItem"
+      @retry="retryMediaUpload"
+      @reorder="reorderMediaByIds"
+    />
 
     <div
       v-if="normalizedEmotion"
@@ -469,19 +380,16 @@ function handleKeydown(event: KeyboardEvent) {
             <MingcuteHashtagLine />
           </template>
         </VButton>
-        <VButton
-          v-permission="['uc:attachments:manage', 'system:attachments:view']"
-          size="sm"
-          :variant="formState.spec.content.medium?.length ? 'soft' : 'ghost'"
-          :color="formState.spec.content.medium?.length ? 'primary' : 'neutral'"
-          shape="circle"
-          label="添加图片、视频或音频附件"
-          @click="addMediumVerify() && (attachmentSelectorModal = true)"
-        >
-          <template #icon>
-            <IconImageAddLine />
-          </template>
-        </VButton>
+        <MomentMediaPicker
+          :can-upload="canUploadMedia"
+          :can-select="canSelectAttachment"
+          :active="mediaItems.length > 0"
+          :disabled="saving"
+          :remaining-slots="remainingMediaSlots"
+          :max-count="uploadMediumNum"
+          @select-files="onFilesSelect"
+          @select-attachments="onAttachmentsSelect"
+        />
         <EmotionAttachmentEditor
           v-model="formState.spec.emotion"
           :disabled="saving"

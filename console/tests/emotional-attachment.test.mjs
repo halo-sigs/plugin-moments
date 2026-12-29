@@ -136,6 +136,7 @@ for (const file of ["../src/components/MomentEdit.vue", "../src/uc/MomentEdit.vu
         formState,
         saveDisable: computed(() => saving.value),
         isUpdateMode: ref(false),
+        uploadPendingMedia: async () => true,
         queryEditorTags() {},
         normalizeEmotion: loadUtils().normalizeEmotion,
         handleSave: () => {

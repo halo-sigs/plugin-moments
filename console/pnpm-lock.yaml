@@ -55,6 +55,9 @@ importers:
       vue:
         specifier: ^3.5.41
         version: 3.5.41(typescript@5.5.4)
+      vue-draggable-plus:
+        specifier: ^0.4.1
+        version: 0.4.1(@types/sortablejs@1.15.9)
       vue-router:
         specifier: ^5.6.1
         version: 5.6.1(@rsbuild/core@2.0.3(core-js@3.47.0))(@rspack/core@2.0.1(@swc/helpers@0.5.24))(@vue/compiler-sfc@3.5.47)(pinia@3.0.4(typescript@5.5.4)(vue@3.5.41(typescript@5.5.4)))(rolldown@1.2.4)(vite@8.2.1(@types/node@20.19.39)(jiti@2.6.1)(sass-embedded@1.99.0)(sass@1.99.0)(terser@5.42.0))(vue@3.5.41(typescript@5.5.4))(webpack@5.99.9)
@@ -1099,6 +1102,9 @@ packages:
 
   '@types/node@20.19.43':
     resolution: {integrity: sha512-6oYBAi5ikg4Pl+kGsoYtawUMBT2zZMCvPNF7pVLnHZfd1zf38DRiWn/gT01RYCdUqkv7Fhr+C9ot4/tb+2sVvA==}
+
+  '@types/sortablejs@1.15.9':
+    resolution: {integrity: sha512-7HP+rZGE2p886PKV9c9OJzLBI6BBJu1O7lJGYnPyG3fS4/duUCcngkNCjsLwIMV+WMqANe3tt4irrXHSIe68OQ==}
 
   '@types/web-bluetooth@0.0.16':
     resolution: {integrity: sha512-oh8q2Zc32S6gd/j50GowEjKLoOVOwHP/bWVjKJInBwQqdOYMdPrf1oVlelTlyfFK3CKxL1uahMDAr+vy8T7yMQ==}
@@ -3157,6 +3163,15 @@ packages:
       '@vue/composition-api':
         optional: true
 
+  vue-draggable-plus@0.4.1:
+    resolution: {integrity: sha512-KNi+c482OQUZTZ2kXIGc41fEwknkNF+LlngjBr5TVtBLNvpX2dmwRJJ3J7dy5dGcijXb7V1j+mhqce4iHOoi6Q==}
+    peerDependencies:
+      '@types/sortablejs': ^1.15.0
+      '@vue/composition-api': '*'
+    peerDependenciesMeta:
+      '@vue/composition-api':
+        optional: true
+
   vue-eslint-parser@10.4.0:
     resolution: {integrity: sha512-Vxi9pJdbN3ZnVGLODVtZ7y4Y2kzAAE2Cm0CZ3ZDRvydVYxZ6VrnBhLikBsRS+dpwj4Jv4UCv21PTEwF5rQ9WXg==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
@@ -4172,6 +4187,8 @@ snapshots:
     dependencies:
       undici-types: 6.21.0
     optional: true
+
+  '@types/sortablejs@1.15.9': {}
 
   '@types/web-bluetooth@0.0.16': {}
 
@@ -6372,6 +6389,10 @@ snapshots:
   vue-demi@0.14.10(vue@3.5.41(typescript@5.5.4)):
     dependencies:
       vue: 3.5.41(typescript@5.5.4)
+
+  vue-draggable-plus@0.4.1(@types/sortablejs@1.15.9):
+    dependencies:
+      '@types/sortablejs': 1.15.9
 
   vue-eslint-parser@10.4.0(eslint@9.39.4(jiti@2.6.1)):
     dependencies:
