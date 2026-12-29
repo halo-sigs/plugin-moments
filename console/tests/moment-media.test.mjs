@@ -366,3 +366,88 @@ test("useMomentMedia removes idle files without uploading, retries failed upload
   assert.deepEqual(medium.value, []);
   assert.equal(revokedUrls.length, 2);
 });
+
+test("useMomentMedia aborts publish when an in-flight upload is cancelled via removeItem", async () => {
+  const { useMomentMedia, revokedUrls } = loadUseMomentMedia();
+  const medium = ref([]);
+  const errors = [];
+  const signals = [];
+  const deferred = createDeferred();
+
+  const state = useMomentMedia({
+    medium,
+    onError: (msg) => errors.push(msg),
+    uploadFile: (_file, options) => {
+      signals.push(options?.signal);
+      options?.signal?.addEventListener("abort", () => {
+        deferred.reject({ __cancelled: true });
+      });
+      return deferred.promise;
+    },
+  });
+
+  state.addFiles([createFakeFile("only-file.png", "image/png", 50, 1)]);
+  const id = state.items.value[0].id;
+
+  const uploadPromise = state.uploadAll();
+  assert.equal(state.isUploading.value, true);
+  assert.equal(signals[0].aborted, false);
+
+  // User clicks "取消上传" while publish upload is running
+  state.removeItem(id);
+  assert.equal(signals[0].aborted, true);
+  assert.equal(revokedUrls.length, 1);
+
+  const ok = await uploadPromise;
+  assert.equal(ok, false);
+  assert.equal(state.items.value.length, 0);
+  assert.deepEqual(medium.value, []);
+  assert.deepEqual(errors, []);
+});
+
+test("UC MomentEdit only allows attachment library selection when UC or Console attachment management is granted", () => {
+  const ucSource = readFileSync(new URL("../src/uc/MomentEdit.vue", import.meta.url), "utf8");
+  const script = ucSource.match(/<script[^>]*>([\s\S]*?)<\/script>/)[1];
+  const ast = ts.createSourceFile("uc/MomentEdit.vue", script, ts.ScriptTarget.Latest, true);
+  const decls = ast.statements
+    .filter((node) => {
+      const text = node.getText(ast);
+      return (
+        text.startsWith("const canUploadMedia =") ||
+        text.startsWith("const canSelectAttachment =")
+      );
+    })
+    .map((node) => node.getText(ast))
+    .join("\n");
+  const js = ts.transpile(decls, { target: ts.ScriptTarget.ES2022 });
+
+  const evaluate = (granted) => {
+    const utils = {
+      permission: {
+        has: (required, any = true) =>
+          any
+            ? required.some((perm) => granted.includes(perm))
+            : required.every((perm) => granted.includes(perm)),
+      },
+    };
+    return new Function("computed", "utils", `${js}; return { canUploadMedia, canSelectAttachment };`)(
+      computed,
+      utils
+    );
+  };
+
+  // system:attachments:view alone triggers 403 in Halo UC AttachmentSelectorModal
+  const viewerOnly = evaluate(["uc:plugin:moments:publish", "system:attachments:view"]);
+  assert.equal(viewerOnly.canUploadMedia.value, false);
+  assert.equal(viewerOnly.canSelectAttachment.value, false);
+
+  // UC attachment manager can both upload and select from library
+  const ucManager = evaluate(["uc:plugin:moments:publish", "uc:attachments:manage"]);
+  assert.equal(ucManager.canUploadMedia.value, true);
+  assert.equal(ucManager.canSelectAttachment.value, true);
+
+  // Console attachment manager can select via Console modal fallback in UC
+  const consoleManager = evaluate(["uc:plugin:moments:publish", "system:attachments:manage"]);
+  assert.equal(consoleManager.canUploadMedia.value, false);
+  assert.equal(consoleManager.canSelectAttachment.value, true);
+});

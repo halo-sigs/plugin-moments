@@ -165,7 +165,7 @@ export function useMomentMedia(options: UseMomentMediaOptions) {
 
         const currentIndex = items.value.findIndex((item) => item.id === id);
         if (currentIndex < 0) {
-          return true;
+          return false;
         }
 
         const media = attachmentToMomentMedia(attachment, file);
@@ -205,7 +205,7 @@ export function useMomentMedia(options: UseMomentMediaOptions) {
         }
         const current = items.value.find((item) => item.id === id);
         if (!current) {
-          return true;
+          return false;
         }
         const message = extractUploadErrorMessage(error);
         current.status = "error";
@@ -236,12 +236,16 @@ export function useMomentMedia(options: UseMomentMediaOptions) {
       return true;
     }
 
-    await Promise.all(idsToUpload.map((id) => uploadSingle(id)));
+    const results = await Promise.all(idsToUpload.map((id) => uploadSingle(id)));
     syncToMedium();
 
     const hasUnready = items.value.some((item) => item.status !== "ready");
     if (hasUnready) {
       onError?.("部分文件上传失败，请重试或移除");
+      return false;
+    }
+
+    if (results.some((ok) => !ok)) {
       return false;
     }
 

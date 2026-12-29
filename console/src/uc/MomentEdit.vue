@@ -112,7 +112,7 @@ const normalizedEmotion = computed(() => normalizeEmotion(formState.value.spec.e
 
 const canUploadMedia = computed(() => utils.permission.has(["uc:attachments:manage"]));
 const canSelectAttachment = computed(() =>
-  utils.permission.has(["uc:attachments:manage", "system:attachments:view"])
+  utils.permission.has(["uc:attachments:manage", "system:attachments:manage"])
 );
 
 const formMedium = computed<MomentMedia[] | undefined>({
