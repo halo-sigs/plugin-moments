@@ -1,8 +1,8 @@
 <script lang="ts" setup>
+import TextEditorSkeleton, { type TextEditorMinHeight } from "@/components/TextEditorSkeleton.vue";
 import type { useTagQueryFetchProps } from "@/composables/use-tag";
 import { TagsExtension } from "@/extensions/tags";
 import { consoleApiClient, ucApiClient } from "@halo-dev/api-client";
-import { VLoading } from "@halo-dev/components";
 import {
   ExtensionsKit,
   RichTextEditor,
@@ -12,19 +12,29 @@ import {
 import { utils, type PluginModule } from "@halo-dev/ui-shared";
 import type { UseQueryReturnType } from "@tanstack/vue-query";
 import type { AxiosRequestConfig } from "axios";
-import { onMounted, ref, shallowRef, watch } from "vue";
+import { onBeforeUnmount, onMounted, shallowRef, watch } from "vue";
 
 const props = withDefaults(
   defineProps<{
     html?: string;
     raw?: string;
     isEmpty?: boolean;
+    showToolbar?: boolean;
+    showLoadingSkeleton?: boolean;
+    autofocus?: boolean | "start" | "end";
+    minHeight?: TextEditorMinHeight;
     tagQueryFetch: (props: useTagQueryFetchProps) => UseQueryReturnType<unknown, unknown>;
+    summaryQueryKey?: string;
   }>(),
   {
     html: "",
     raw: "",
     isEmpty: true,
+    showToolbar: false,
+    showLoadingSkeleton: true,
+    autofocus: false,
+    minHeight: "default",
+    summaryQueryKey: undefined,
   }
 );
 
@@ -33,6 +43,7 @@ const emit = defineEmits<{
   (event: "update:html", value: string): void;
   (event: "update", value: string): void;
   (event: "update:isEmpty", value: boolean | undefined): void;
+  (event: "ready"): void;
 }>();
 
 const editor = shallowRef<VueEditor>();
@@ -42,10 +53,12 @@ const supportedPluginNames = ["editor-hyperlink-card", "hybrid-edit-block", "shi
 const customExtensions = [
   TagsExtension.configure({
     tagQueryFetch: props.tagQueryFetch,
+    summaryQueryKey: props.summaryQueryKey,
   }),
 ];
 
-const isInitialized = ref(false);
+const isInitialized = shallowRef(false);
+let isUnmounted = false;
 
 /**
  * Halo may need to expose all active plugin modules. This is a temporary workaround.
@@ -100,12 +113,16 @@ onMounted(async () => {
     extensionsFromPlugins.push(...extensions);
   }
 
+  if (isUnmounted) {
+    return;
+  }
+
   editor.value = new VueEditor({
     content: props.raw,
     extensions: [
       ExtensionsKit.configure({
         placeholder: {
-          placeholder: "有什么想说的吗...",
+          placeholder: "记录此刻的想法… 输入 # 添加标签",
         },
         image: {
           uploadImage: handleUpload,
@@ -122,17 +139,25 @@ onMounted(async () => {
         customExtensions: [...customExtensions, ...extensionsFromPlugins],
       }),
     ],
-    autofocus: "end",
+    autofocus: props.autofocus,
     onUpdate: () => {
-      emit("update:raw", editor.value?.getHTML() + "");
-      emit("update:html", editor.value?.getHTML() + "");
+      const nextHtml = editor.value?.getHTML() || "";
+      emit("update:raw", nextHtml);
+      emit("update:html", nextHtml);
       emit("update:isEmpty", editor.value?.isEmpty);
-      emit("update", editor.value?.getHTML() + "");
+      emit("update", nextHtml);
     },
     onCreate: () => {
       isInitialized.value = true;
+      emit("update:isEmpty", editor.value?.isEmpty);
+      emit("ready");
     },
   });
+});
+
+onBeforeUnmount(() => {
+  isUnmounted = true;
+  editor.value?.destroy();
 });
 
 async function handleUpload(file: File, options?: AxiosRequestConfig) {
@@ -144,7 +169,8 @@ async function handleUpload(file: File, options?: AxiosRequestConfig) {
       options
     );
     return data;
-  } else if (utils.permission.has(["uc:attachments:manage"])) {
+  }
+  if (utils.permission.has(["uc:attachments:manage"])) {
     const { data } = await ucApiClient.storage.attachment.uploadAttachmentForUc(
       {
         file,
@@ -152,24 +178,55 @@ async function handleUpload(file: File, options?: AxiosRequestConfig) {
       options
     );
     return data;
-  } else {
-    throw new Error("Permission denied");
   }
+  throw new Error("Permission denied");
 }
 
 watch(
   () => props.raw,
   () => {
-    if (props.raw !== editor.value?.getHTML()) {
-      editor.value?.commands.setContent(props.raw);
+    if (!editor.value) {
+      return;
+    }
+    const nextRaw = props.raw ?? "";
+    if (nextRaw !== editor.value.getHTML()) {
+      editor.value.commands.setContent(nextRaw);
+      emit("update:isEmpty", editor.value.isEmpty);
     }
   }
 );
+
+function focus() {
+  editor.value?.commands.focus("end");
+}
+
+function triggerTagSuggestion() {
+  if (!editor.value) {
+    return;
+  }
+  const { from } = editor.value.state.selection;
+  const prevChar = from > 1 ? editor.value.state.doc.textBetween(from - 1, from) : "";
+  const prefix = prevChar && !/\s/.test(prevChar) ? " #" : "#";
+  editor.value.chain().focus().insertContent(prefix).run();
+}
+
+defineExpose({
+  focus,
+  triggerTagSuggestion,
+});
 </script>
+
 <template>
-  <div class=":uno: halo-moment-editor relative">
-    <VLoading v-if="!isInitialized" />
-    <RichTextEditor v-else-if="editor" :editor="editor" locale="zh-CN"> </RichTextEditor>
+  <div
+    v-if="isInitialized || showLoadingSkeleton"
+    class=":uno: halo-moment-editor relative"
+    :class="[
+      showToolbar ? ':uno: halo-moment-editor--toolbar-visible' : '',
+      minHeight === 'compact' ? ':uno: halo-moment-editor--compact' : '',
+    ]"
+  >
+    <TextEditorSkeleton v-if="!isInitialized" :min-height="minHeight" :show-toolbar="showToolbar" />
+    <RichTextEditor v-else-if="editor" :editor="editor" locale="zh-CN" />
   </div>
 </template>
 
@@ -177,8 +234,18 @@ watch(
 @layer halo-plugins.PluginMoments {
   .halo-moment-editor {
     .ProseMirror {
-      padding-bottom: 2rem !important;
-      padding-top: 2rem !important;
+      padding: 0.75rem 0.875rem !important;
+      min-height: 6.5rem;
+    }
+
+    @media (min-width: 640px) {
+      .ProseMirror {
+        padding: 0.875rem 1.25rem 0.875rem 4rem !important;
+      }
+    }
+
+    &.halo-moment-editor--compact .ProseMirror {
+      min-height: 5.25rem;
     }
   }
 }

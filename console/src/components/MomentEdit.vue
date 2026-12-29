@@ -4,6 +4,7 @@ import type { JsonPatchInner, Moment, MomentMedia, MomentMediaTypeEnum } from "@
 import EmotionAttachmentEditor from "@/components/EmotionAttachmentEditor.vue";
 import MediaCard from "@/components/MediaCard.vue";
 import ReleaseTimePicker from "@/components/ReleaseTimePicker.vue";
+import TextEditorSkeleton, { type TextEditorMinHeight } from "@/components/TextEditorSkeleton.vue";
 import { useConsoleTagQueryFetch } from "@/composables/use-tag";
 import { normalizeEmotion } from "@/utils/emotional-attachment";
 import {
@@ -14,24 +15,26 @@ import {
   Toast,
   VButton,
   VCard,
-  VLoading,
+  VTag,
 } from "@halo-dev/components";
 import type { AttachmentLike } from "@halo-dev/ui-shared";
 import { useQueryClient } from "@tanstack/vue-query";
 import { cloneDeep } from "es-toolkit";
-import { computed, defineAsyncComponent, onMounted, ref, toRaw } from "vue";
+import { computed, defineAsyncComponent, ref, shallowRef, toRaw } from "vue";
+import MingcuteHashtagLine from "~icons/mingcute/hashtag-line";
+import MingcuteLocationLine from "~icons/mingcute/location-line";
+import MingcuteSunCloudyLine from "~icons/mingcute/sun-cloudy-line";
 
-const TextEditor = defineAsyncComponent({
-  loader: () => import("@/components/TextEditor.vue"),
-  loadingComponent: VLoading,
-});
+const TextEditor = defineAsyncComponent(() => import("@/components/TextEditor.vue"));
 
 const props = withDefaults(
   defineProps<{
     moment?: Moment;
+    autofocus?: boolean | "start" | "end";
   }>(),
   {
     moment: undefined,
+    autofocus: false,
   }
 );
 
@@ -65,17 +68,27 @@ const initMoment: Moment = {
   apiVersion: "moment.halo.run/v1alpha1",
 };
 
-onMounted(() => {
+function createInitialFormState(): Moment {
   if (props.moment) {
-    formState.value = cloneDeep(props.moment);
-    if (props.moment.spec.releaseTime) {
-      releaseTime.value = new Date(props.moment.spec.releaseTime);
-    }
+    return cloneDeep(props.moment);
   }
-});
+  return cloneDeep(initMoment);
+}
+
+function createInitialReleaseTime(): Date | null {
+  if (props.moment?.spec.releaseTime) {
+    return new Date(props.moment.spec.releaseTime);
+  }
+  return null;
+}
+
+const editorRef = ref<{ focus?: () => void; triggerTagSuggestion?: () => void } | null>(null);
+const showToolbar = shallowRef(false);
+const isEditorReady = shallowRef(false);
 
 // 用户选择的发布时间，null 表示未设置（发布时自动填充当前时间）
-const releaseTime = ref<Date | null>(null);
+const releaseTime = ref<Date | null>(createInitialReleaseTime());
+const formState = ref<Moment>(createInitialFormState());
 
 const releaseTimeChanged = computed(() => {
   if (!releaseTime.value) {
@@ -85,12 +98,22 @@ const releaseTimeChanged = computed(() => {
   return !origin || new Date(origin).getTime() !== releaseTime.value.getTime();
 });
 
-const formState = ref<Moment>(cloneDeep(initMoment));
 const saving = ref<boolean>(false);
 const emotionLoading = ref(false);
 const attachmentSelectorModal = ref(false);
 const isUpdateMode = computed(() => !!formState.value.metadata.creationTimestamp);
+const editorMinHeight = computed<TextEditorMinHeight>(() =>
+  isUpdateMode.value ? "compact" : "default"
+);
 const isEditorEmpty = ref<boolean>(true);
+const normalizedEmotion = computed(() => normalizeEmotion(formState.value.spec.emotion));
+
+const invalidateMomentQueries = () => {
+  queryClient.invalidateQueries({ queryKey: ["plugin:moments:list"] });
+  queryClient.invalidateQueries({ queryKey: ["plugin:moments:summary"] });
+  queryClient.invalidateQueries({ queryKey: ["moments-tags"] });
+};
+
 const handlerCreateOrUpdateMoment = async () => {
   if (saveDisable.value) {
     return;
@@ -120,8 +143,8 @@ const handleSave = async (moment: Moment) => {
     moment: moment,
   });
 
-  queryClient.invalidateQueries({ queryKey: ["plugin:moments:list"] });
-
+  invalidateMomentQueries();
+  emit("update");
   Toast.success("发布成功");
 };
 
@@ -140,7 +163,7 @@ const handleUpdate = async () => {
     {
       op: "add",
       path: "/spec/visible",
-      value: formState.value.spec.visible || false,
+      value: formState.value.spec.visible || "PUBLIC",
     },
   ];
 
@@ -168,10 +191,8 @@ const handleUpdate = async () => {
   });
 
   emit("update");
-
-  queryClient.invalidateQueries({ queryKey: ["plugin:moments:list"] });
-
-  Toast.success("发布成功");
+  invalidateMomentQueries();
+  Toast.success("保存成功");
 };
 
 const parse = new DOMParser();
@@ -210,9 +231,7 @@ const supportImageTypes: string[] = [
 ];
 
 const supportVideoTypes: string[] = ["video/*"];
-
 const supportAudioTypes: string[] = ["audio/*"];
-
 const accepts = [...supportImageTypes, ...supportVideoTypes, ...supportAudioTypes];
 
 const mediumWhitelist: Map<string, MomentMediaTypeEnum> = new Map([
@@ -261,10 +280,10 @@ const onAttachmentsSelect = async (attachments: AttachmentLike[]) => {
   }
   medias.forEach((media) => {
     if (!addMediumVerify(media)) {
-      return false;
+      return;
     }
     if (!media.type) {
-      return false;
+      return;
     }
     const fileType = media.type.split("/")[0];
     formState.value.spec.content.medium?.push({
@@ -340,7 +359,8 @@ const addMediumVerify = (media?: {
   }
 
   if (media) {
-    if (formState.value.spec.content.medium?.filter((item) => item.url == media.url).length != 0) {
+    const hasDuplicate = formMedium.some((item) => item.url === media.url);
+    if (hasDuplicate) {
       Toast.warning("已过滤重复添加的附件");
       return false;
     }
@@ -356,16 +376,32 @@ function handleToggleVisible() {
   formState.value.spec.visible = currentVisible === "PUBLIC" ? "PRIVATE" : "PUBLIC";
 }
 
+function handleTriggerTag() {
+  editorRef.value?.triggerTagSuggestion?.();
+}
+
 function handleKeydown(event: KeyboardEvent) {
-  if (event.ctrlKey && event.key === "Enter") {
+  if (event.isComposing || event.defaultPrevented) {
+    return;
+  }
+  if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+    event.preventDefault();
     handlerCreateOrUpdateMoment();
-    return false;
+    return;
+  }
+  if (event.key === "Escape" && isUpdateMode.value) {
+    event.preventDefault();
+    handlerCancel();
   }
 }
 </script>
 
 <template>
-  <VCard flush class=":uno: shrink">
+  <VCard
+    flush
+    overflow="visible"
+    class=":uno: shrink transition-all focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20"
+  >
     <AttachmentSelectorModal
       v-if="attachmentSelectorModal"
       v-permission="['system:attachments:view']"
@@ -375,33 +411,94 @@ function handleKeydown(event: KeyboardEvent) {
       @select="onAttachmentsSelect"
       @close="attachmentSelectorModal = false"
     />
+    <TextEditorSkeleton
+      v-if="!isEditorReady"
+      :min-height="editorMinHeight"
+      :show-toolbar="showToolbar"
+    />
     <TextEditor
+      ref="editorRef"
       v-model:raw="formState.spec.content.raw"
       v-model:html="formState.spec.content.html"
       v-model:isEmpty="isEditorEmpty"
+      :show-toolbar="showToolbar"
+      :show-loading-skeleton="false"
+      :autofocus="autofocus || (isUpdateMode ? 'end' : false)"
+      :min-height="editorMinHeight"
       :tag-query-fetch="useConsoleTagQueryFetch"
-      class=":uno: min-h-[9rem]"
+      summary-query-key="plugin:moments:summary"
       tabindex="-1"
+      @ready="isEditorReady = true"
       @keydown="handleKeydown"
     />
-    <div v-if="formState.spec.content.medium?.length" class=":uno: img-box px-3.5 py-2 flex">
-      <ul class=":uno: gap-1.5 grid grid-cols-3 w-full sm:w-1/2" role="list">
+
+    <div
+      v-if="formState.spec.content.medium?.length"
+      class=":uno: px-3.5 pb-2.5 flex flex-wrap gap-2 items-center"
+    >
+      <ul class=":uno: m-0 p-0 list-none flex flex-wrap gap-2" role="list">
         <li
           v-for="(media, index) in formState.spec.content.medium"
-          :key="index"
-          class=":uno: border border-border rounded-md inline-block overflow-hidden"
+          :key="`${media.url}-${index}`"
+          class=":uno: border border-border rounded-base size-18 overflow-hidden"
         >
-          <MediaCard :media="media" @remove="removeMedium"></MediaCard>
+          <MediaCard :media="media" @remove="removeMedium" />
         </li>
       </ul>
+      <span class=":uno: text-control-xs text-foreground-muted tabular-nums">
+        {{ formState.spec.content.medium.length }} / {{ uploadMediumNum }}
+      </span>
     </div>
-    <div class=":uno: px-3.5 py-2 flex flex-wrap gap-2 justify-between">
-      <div class=":uno: h-fit flex items-center gap-1">
+
+    <div
+      v-if="normalizedEmotion"
+      class=":uno: text-control-xs text-foreground-muted px-3.5 pb-2.5 flex flex-wrap gap-2 items-center"
+    >
+      <VTag v-if="normalizedEmotion.mood" color="primary" variant="soft" size="sm" rounded>
+        {{ normalizedEmotion.mood }}
+      </VTag>
+      <span v-if="normalizedEmotion.weather" class=":uno: inline-flex gap-1 items-center">
+        <MingcuteSunCloudyLine class=":uno: shrink-0 size-3.5" aria-hidden="true" />
+        {{ normalizedEmotion.weather }}
+      </span>
+      <span v-if="normalizedEmotion.location" class=":uno: inline-flex gap-1 items-center">
+        <MingcuteLocationLine class=":uno: shrink-0 size-3.5" aria-hidden="true" />
+        {{ normalizedEmotion.location }}
+      </span>
+    </div>
+
+    <div
+      class=":uno: px-3 py-2 border-t border-border flex flex-wrap gap-2 items-center justify-between"
+    >
+      <div class=":uno: flex gap-1 items-center">
+        <VButton
+          size="sm"
+          :variant="showToolbar ? 'soft' : 'ghost'"
+          :color="showToolbar ? 'primary' : 'neutral'"
+          shape="circle"
+          :label="showToolbar ? '收起格式工具栏' : '展开格式工具栏'"
+          @click="showToolbar = !showToolbar"
+        >
+          <span class=":uno: text-control-xs leading-none font-bold">Aa</span>
+        </VButton>
         <VButton
           size="sm"
           variant="ghost"
           shape="circle"
-          label="添加附件"
+          label="插入 #标签"
+          @click="handleTriggerTag"
+        >
+          <template #icon>
+            <MingcuteHashtagLine />
+          </template>
+        </VButton>
+        <VButton
+          v-permission="['system:attachments:view']"
+          size="sm"
+          :variant="formState.spec.content.medium?.length ? 'soft' : 'ghost'"
+          :color="formState.spec.content.medium?.length ? 'primary' : 'neutral'"
+          shape="circle"
+          label="添加图片、视频或音频附件"
           @click="addMediumVerify() && (attachmentSelectorModal = true)"
         >
           <template #icon>
@@ -415,42 +512,55 @@ function handleKeydown(event: KeyboardEvent) {
         />
       </div>
 
-      <div class=":uno: flex flex-wrap gap-2 items-center justify-end">
-        <ReleaseTimePicker v-model="releaseTime" />
+      <div
+        class=":uno: flex flex-wrap gap-1.5 items-center justify-between sm:justify-end"
+        :class="isUpdateMode || releaseTime ? ':uno: w-full sm:w-auto' : ''"
+      >
+        <div class=":uno: flex gap-1 items-center">
+          <ReleaseTimePicker v-model="releaseTime" />
 
-        <VButton
-          size="sm"
-          variant="ghost"
-          shape="circle"
-          :label="formState.spec.visible === 'PRIVATE' ? '私有访问' : '公开访问'"
-          @click="handleToggleVisible"
-        >
-          <template #icon>
-            <IconEyeOff v-if="formState.spec.visible === 'PRIVATE'" />
-            <IconEye v-else />
-          </template>
-        </VButton>
-
-        <VButton v-if="isUpdateMode" size="sm" variant="ghost" @click="handlerCancel">
-          取消
-        </VButton>
-
-        <div
-          v-permission="['plugin:moments:manage', 'uc:plugin:moments:publish']"
-          class=":uno: h-fit"
-        >
           <VButton
-            :disabled="saveDisable"
-            :loading="saving"
             size="sm"
-            color="primary"
-            :label="isUpdateMode ? '保存' : '发布'"
-            @click="handlerCreateOrUpdateMoment"
+            :variant="formState.spec.visible === 'PRIVATE' ? 'soft' : 'ghost'"
+            :color="formState.spec.visible === 'PRIVATE' ? 'primary' : 'neutral'"
+            shape="round"
+            :label="
+              formState.spec.visible === 'PRIVATE'
+                ? '当前仅自己可见，点击设为公开'
+                : '当前公开可见，点击设为私有'
+            "
+            @click="handleToggleVisible"
           >
             <template #icon>
-              <IconSendPlaneFill />
+              <IconEyeOff v-if="formState.spec.visible === 'PRIVATE'" />
+              <IconEye v-else />
             </template>
+            <span class=":uno: hidden sm:inline-block">
+              {{ formState.spec.visible === "PRIVATE" ? "私有" : "公开" }}
+            </span>
           </VButton>
+        </div>
+
+        <div class=":uno: ml-auto flex shrink-0 gap-1.5 items-center sm:ml-0">
+          <VButton v-if="isUpdateMode" size="sm" variant="ghost" @click="handlerCancel">
+            取消
+          </VButton>
+
+          <div v-permission="['plugin:moments:manage']" class=":uno: h-fit">
+            <VButton
+              :disabled="saveDisable"
+              :loading="saving"
+              size="sm"
+              color="primary"
+              :label="isUpdateMode ? '保存修改（⌘/Ctrl + Enter）' : '发布瞬间（⌘/Ctrl + Enter）'"
+              @click="handlerCreateOrUpdateMoment"
+            >
+              <template #icon>
+                <IconSendPlaneFill />
+              </template>
+              {{ isUpdateMode ? "保存" : "发布" }}
+            </VButton>
+          </div>
         </div>
       </div>
     </div>

@@ -7,11 +7,9 @@ import {
   moods,
   normalizeEmotion,
 } from "@/utils/emotional-attachment";
-import { VButton, VPopover } from "@halo-dev/components";
+import { IconClose, IconMotionLine, VButton, VPopover } from "@halo-dev/components";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
-import Heart from "~icons/lucide/heart";
-import LocateFixed from "~icons/lucide/locate-fixed";
-import X from "~icons/lucide/x";
+import MingcuteAiming2Line from "~icons/mingcute/aiming-2-line";
 
 const model = defineModel<MomentEmotion>();
 const expanded = ref(false);
@@ -126,7 +124,7 @@ async function locate() {
       :loading="loading"
     >
       <template #icon>
-        <Heart aria-hidden="true" />
+        <IconMotionLine aria-hidden="true" />
       </template>
     </VButton>
     <template #content="{ close }">
@@ -137,7 +135,7 @@ async function locate() {
           <span class=":uno: font-medium text-primary-strong">心情与天气</span>
           <VButton size="xs" variant="ghost" shape="circle" label="关闭心情与天气" @click="close">
             <template #icon>
-              <X aria-hidden="true" />
+              <IconClose aria-hidden="true" />
             </template>
           </VButton>
         </div>
@@ -201,7 +199,7 @@ async function locate() {
               @click="locate"
             >
               <template #icon>
-                <LocateFixed aria-hidden="true" />
+                <MingcuteAiming2Line aria-hidden="true" />
               </template>
               {{ loading ? "正在获取位置和天气…" : "获取位置和天气" }}
             </VButton>

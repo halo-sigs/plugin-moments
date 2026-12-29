@@ -144,6 +144,8 @@ test("picker maps local datetime values and rejects future selections", () => {
   );
   assert.equal(picker.parseLocalDateTime("not-a-date"), undefined);
 
+  assert.equal(picker.pickerValue.value, undefined);
+
   picker.pickerValue.value = "2026-07-31T09:30";
   assert.equal(model.value?.getTime(), new Date(2026, 6, 31, 9, 30).getTime());
   assert.equal(picker.label.value, "2026-07-31 09:30");
@@ -153,7 +155,9 @@ test("picker maps local datetime values and rejects future selections", () => {
   assert.deepEqual(warnings, ["发布时间不能晚于当前时间"]);
 
   picker.pickerValue.value = undefined;
-  assert.equal(model.value?.getTime(), new Date(2026, 7, 1, 10, 0, 0).getTime());
+  assert.equal(model.value, null);
+  assert.equal(picker.pickerValue.value, undefined);
+  assert.equal(picker.label.value, "发布时间，默认为当前时间");
 });
 
 test("picker advances its limit while open and stops when closed", async () => {

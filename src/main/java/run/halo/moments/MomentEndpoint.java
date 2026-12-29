@@ -68,6 +68,34 @@ public class MomentEndpoint implements CustomEndpoint {
                     );
                 MomentQuery.buildParameters(builder);
             })
+            .GET("moments/summary", this::getSummary,
+                builder -> builder.operationId("GetMomentsSummary")
+                    .description("Get aggregated console summary for moments.")
+                    .tag(tag)
+                    .parameter(parameterBuilder()
+                        .name("days")
+                        .in(ParameterIn.QUERY)
+                        .description("Number of trailing days for daily activity counts (1-366).")
+                        .required(false)
+                        .implementation(Integer.class)
+                    )
+                    .parameter(parameterBuilder()
+                        .name("timezone")
+                        .in(ParameterIn.QUERY)
+                        .description("IANA time zone identifier for grouping daily counts.")
+                        .required(false)
+                        .implementation(String.class)
+                    )
+                    .parameter(parameterBuilder()
+                        .name("endDate")
+                        .in(ParameterIn.QUERY)
+                        .description("Optional inclusive window end date in YYYY-MM-DD format.")
+                        .required(false)
+                        .implementation(String.class)
+                    )
+                    .response(responseBuilder()
+                        .implementation(MomentSummary.class)
+                    ))
             .GET("moments/{name}", this::getMoment,
                 builder -> builder.operationId("GetMoment")
                     .description("Get a moment by name.")
@@ -127,6 +155,12 @@ public class MomentEndpoint implements CustomEndpoint {
         var name = request.pathVariable("name");
         return momentService.findMomentByName(name)
             .flatMap(moment -> ServerResponse.ok().bodyValue(moment));
+    }
+
+    private Mono<ServerResponse> getSummary(ServerRequest request) {
+        var params = MomentSummaryParams.from(request);
+        return momentService.getSummary(params.days(), params.zoneId(), null, params.endDate())
+            .flatMap(summary -> ServerResponse.ok().bodyValue(summary));
     }
 
     @Override

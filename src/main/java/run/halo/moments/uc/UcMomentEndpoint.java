@@ -29,9 +29,12 @@ import reactor.core.publisher.Mono;
 import run.halo.app.core.extension.endpoint.CustomEndpoint;
 import run.halo.app.extension.GroupVersion;
 import run.halo.app.extension.ListResult;
+import run.halo.app.infra.AnonymousUserConst;
 import run.halo.moments.ListedMoment;
 import run.halo.moments.Moment;
 import run.halo.moments.MomentQuery;
+import run.halo.moments.MomentSummary;
+import run.halo.moments.MomentSummaryParams;
 import run.halo.moments.followup.FollowUpRequest;
 import run.halo.moments.followup.MomentFollowUpService;
 import run.halo.moments.service.MomentService;
@@ -78,6 +81,34 @@ public class UcMomentEndpoint implements CustomEndpoint {
                     );
                 MomentQuery.buildParameters(builder);
             })
+            .GET("moments/summary", this::getMySummary,
+                builder -> builder.operationId("GetMyMomentsSummary")
+                    .description("Get aggregated summary for the current user's moments.")
+                    .tag(tag)
+                    .parameter(parameterBuilder()
+                        .name("days")
+                        .in(ParameterIn.QUERY)
+                        .description("Number of trailing days for daily activity counts (1-366).")
+                        .required(false)
+                        .implementation(Integer.class)
+                    )
+                    .parameter(parameterBuilder()
+                        .name("timezone")
+                        .in(ParameterIn.QUERY)
+                        .description("IANA time zone identifier for grouping daily counts.")
+                        .required(false)
+                        .implementation(String.class)
+                    )
+                    .parameter(parameterBuilder()
+                        .name("endDate")
+                        .in(ParameterIn.QUERY)
+                        .description("Optional inclusive window end date in YYYY-MM-DD format.")
+                        .required(false)
+                        .implementation(String.class)
+                    )
+                    .response(responseBuilder()
+                        .implementation(MomentSummary.class)
+                    ))
             .GET("moments/{name}", this::getMyMoment,
                 builder -> builder.operationId("GetMyMoment")
                     .description("Get a My Moment.")
@@ -244,6 +275,17 @@ public class UcMomentEndpoint implements CustomEndpoint {
             .map(user -> new MomentQuery(request.exchange(), user.getName()))
             .flatMap(momentService::listMoment)
             .flatMap(listedMoments -> ServerResponse.ok().bodyValue(listedMoments));
+    }
+
+    private Mono<ServerResponse> getMySummary(ServerRequest request) {
+        var params = MomentSummaryParams.from(request);
+        return getCurrentUser()
+            .filter(user -> StringUtils.isNotBlank(user.getName()))
+            .filter(user -> !AnonymousUserConst.isAnonymousUser(user.getName()))
+            .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.UNAUTHORIZED)))
+            .flatMap(user -> momentService.getSummary(
+                params.days(), params.zoneId(), user.getName(), params.endDate()))
+            .flatMap(summary -> ServerResponse.ok().bodyValue(summary));
     }
 
     private Mono<Authentication> getCurrentUser() {
