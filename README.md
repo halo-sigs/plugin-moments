@@ -7,6 +7,7 @@ Halo 2.0 的瞬间管理插件，提供一个轻量级的内容发布功能，�
 ## 功能特性
 
 - 支持发布图文、视频、音频等多媒体内容
+- 支持在控制台仪表盘添加「发布瞬间」小组件，直接发布瞬间
 - 心情与天气：选择心情，一键获取当前位置和天气，随瞬间保存
 - 后续：为瞬间追加带时间的补充记录，保留原内容
 - 提供标签管理功能，支持按标签筛选瞬间
@@ -22,7 +23,7 @@ Halo 2.0 的瞬间管理插件，提供一个轻量级的内容发布功能，�
     - Halo 应用市场：<https://halo.run/store/apps/app-SnwWD>
     - GitHub Releases：访问 [Releases](https://github.com/halo-sigs/plugin-moments/releases) 下载 Assets 中的 JAR 文件。
 2. 安装，插件安装和更新方式可参考：<https://docs.halo.run/user-guide/plugins>
-3. 安装完成之后，访问 Console 左侧的**瞬间**菜单项，即可进行管理。
+3. 安装完成之后，访问 Console 左侧的**瞬间**菜单项，即可进行管理；也可以在仪表盘设置中添加「发布瞬间」小组件，直接发布瞬间。
 4. 前台访问地址为 `/moments`，需要注意的是，此插件需要主题提供模板（`moments.html`）才能访问 `/moments`。
 5. 此插件也提供了 RSS 订阅的路由，可以访问 `/moments/rss.xml`。
 6. 此插件将数据同步至 Halo 搜索，type 为 `moment.moment.halo.run`。
