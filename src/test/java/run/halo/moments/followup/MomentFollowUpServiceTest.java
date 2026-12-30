@@ -113,6 +113,65 @@ class MomentFollowUpServiceTest {
     }
 
     @Test
+    void deletingTheLastFollowUpPreservesPendingReviewAndReleaseTime() {
+        var moment = moment("alice");
+        moment.getSpec().setApproved(false);
+        moment.getSpec().setFollowUps(List.of(followUp("last")));
+        when(client.fetch(Moment.class, "one")).thenReturn(Mono.just(moment));
+        when(client.update(any(Moment.class))).thenAnswer(i -> Mono.just(i.getArgument(0)));
+
+        var saved = service.delete("one", "last", "alice").block();
+
+        assertThat(saved.getSpec().getFollowUps()).isEmpty();
+        assertThat(saved.getSpec().getApproved()).isFalse();
+        assertThat(saved.getSpec().getApprovedTime()).isNull();
+        assertThat(saved.getSpec().getReleaseTime()).isEqualTo(Instant.parse("2020-01-01T00:00:00Z"));
+    }
+
+    @Test
+    void cannotDeleteFromAnotherAuthorsDeletedOrMissingMomentOrMissingFollowUp() {
+        var other = moment("bob");
+        other.getSpec().setFollowUps(List.of(followUp("target")));
+        var deleted = moment("alice");
+        deleted.getMetadata().setDeletionTimestamp(Instant.now());
+        deleted.getSpec().setFollowUps(List.of(followUp("target")));
+        when(client.fetch(Moment.class, "one")).thenReturn(
+            Mono.just(other), Mono.just(deleted), Mono.empty(), Mono.just(moment("alice")));
+
+        for (int i = 0; i < 4; i++) {
+            assertThatThrownBy(() -> service.delete("one", "target", "alice").block())
+                .isInstanceOfSatisfying(ResponseStatusException.class, error ->
+                    assertThat(error.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        }
+        verify(client, never()).update(any(Moment.class));
+    }
+
+    @Test
+    void deletionRetriesByIdAgainstTheLatestFollowUps() {
+        var first = moment("alice");
+        first.getSpec().setFollowUps(List.of(followUp("earlier"), followUp("target")));
+        var latest = moment("alice");
+        latest.getSpec().setFollowUps(List.of(followUp("target"), followUp("new")));
+        when(client.fetch(Moment.class, "one")).thenReturn(Mono.just(first), Mono.just(latest));
+        when(client.update(any(Moment.class))).thenReturn(
+            Mono.error(new OptimisticLockingFailureException("conflict")), Mono.just(latest));
+
+        var saved = service.delete("one", "target", "alice").block();
+
+        assertThat(saved.getSpec().getFollowUps()).extracting(Moment.MomentFollowUp::getId)
+            .containsExactly("new");
+        verify(client, times(2)).fetch(Moment.class, "one");
+    }
+
+    private static Moment.MomentFollowUp followUp(String id) {
+        var followUp = new Moment.MomentFollowUp();
+        followUp.setId(id);
+        followUp.setContent("相同内容");
+        followUp.setCreatedAt(Instant.now());
+        return followUp;
+    }
+
+    @Test
     void retriesAgainstLatestVersionWithoutLosingAConcurrentReflection() {
         var first = moment("alice");
         var latest = moment("alice");

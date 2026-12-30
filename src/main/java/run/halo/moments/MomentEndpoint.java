@@ -59,6 +59,19 @@ public class MomentEndpoint implements CustomEndpoint {
                     .response(responseBuilder().responseCode("200").implementation(Moment.class))
                     .response(responseBuilder().responseCode("409")
                         .description("Concurrent updates exhausted follow-up retries. Retry the request.")))
+            .DELETE("moments/{name}/follow-ups/{followUpId}", this::deleteFollowUp,
+                builder -> builder.operationId("DeleteMomentFollowUp")
+                    .description("Delete a follow-up from an owned moment.")
+                    .tag(tag)
+                    .parameter(parameterBuilder().name("name").in(ParameterIn.PATH)
+                        .required(true).implementation(String.class))
+                    .parameter(parameterBuilder().name("followUpId").in(ParameterIn.PATH)
+                        .required(true).implementation(String.class))
+                    .response(responseBuilder().responseCode("200").implementation(Moment.class))
+                    .response(responseBuilder().responseCode("404")
+                        .description("Moment or follow-up not found."))
+                    .response(responseBuilder().responseCode("409")
+                        .description("Concurrent updates exhausted follow-up retries.")))
             .GET("moments", this::listMoment, builder -> {
                 builder.operationId("ListMoments")
                     .description("List moments.")
@@ -148,6 +161,14 @@ public class MomentEndpoint implements CustomEndpoint {
                 .switchIfEmpty(Mono.error(new ServerWebInputException("请输入后续内容")))
                 .flatMap(body -> followUpService.append(request.pathVariable("name"),
                     body.content(), username, false)))
+            .flatMap(moment -> ServerResponse.ok().bodyValue(moment));
+    }
+
+    private Mono<ServerResponse> deleteFollowUp(ServerRequest request) {
+        return getCurrentUser()
+            .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.UNAUTHORIZED)))
+            .flatMap(username -> followUpService.delete(request.pathVariable("name"),
+                request.pathVariable("followUpId"), username))
             .flatMap(moment -> ServerResponse.ok().bodyValue(moment));
     }
 

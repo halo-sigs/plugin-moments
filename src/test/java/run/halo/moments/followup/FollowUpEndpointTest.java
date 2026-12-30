@@ -7,6 +7,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -61,10 +62,47 @@ class FollowUpEndpointTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void anonymousRequestsAreRejected(boolean uc) {
-        api(uc, mock(MomentFollowUpService.class), false, false)
-            .post().uri("/moments/one/follow-ups")
+        var api = api(uc, mock(MomentFollowUpService.class), false, false);
+        api.post().uri("/moments/one/follow-ups")
             .bodyValue(new FollowUpRequest("later"))
             .exchange().expectStatus().isUnauthorized();
+        api.delete().uri("/moments/one/follow-ups/target")
+            .exchange().expectStatus().isUnauthorized();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void deletesOnlyTheRequestedFollowUpAndReturnsTheUpdatedMoment(boolean uc) {
+        var client = mock(ReactiveExtensionClient.class);
+        var moment = new Moment();
+        var metadata = new Metadata();
+        metadata.setName("one");
+        moment.setMetadata(metadata);
+        var spec = new Moment.MomentSpec();
+        moment.setSpec(spec);
+        spec.setOwner("alice");
+        spec.setApproved(true);
+        spec.setContent(new Moment.MomentContent());
+        spec.getContent().setRaw("original");
+        var target = new Moment.MomentFollowUp();
+        target.setId("target");
+        var other = new Moment.MomentFollowUp();
+        other.setId("other");
+        spec.setFollowUps(List.of(target, other));
+        when(client.fetch(Moment.class, "one")).thenReturn(Mono.just(moment));
+        when(client.update(any(Moment.class))).thenAnswer(i -> Mono.just(i.getArgument(0)));
+        var api = api(uc, new MomentFollowUpService(client), false, true);
+
+        api.delete().uri("/moments/one/follow-ups/target")
+            .exchange().expectStatus().isOk()
+            .expectBody()
+            .jsonPath("$.spec.content.raw").isEqualTo("original")
+            .jsonPath("$.spec.approved").isEqualTo(true)
+            .jsonPath("$.spec.followUps.length()").isEqualTo(1)
+            .jsonPath("$.spec.followUps[0].id").isEqualTo("other");
+        api.delete().uri("/moments/one/follow-ups/target")
+            .exchange().expectStatus().isNotFound();
+        verify(client).update(any(Moment.class));
     }
 
     @ParameterizedTest

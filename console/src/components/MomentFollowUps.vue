@@ -1,41 +1,49 @@
 <script setup lang="ts">
 import { momentsConsoleApiClient, momentsUcApiClient } from "@/api";
 import type { Moment, MomentFollowUp } from "@/api/generated";
-import { IconGitBranch, Toast, VButton, VSpace } from "@halo-dev/components";
+import { Dialog, IconGitBranch, Toast, VButton, VSpace } from "@halo-dev/components";
 import { stores, utils } from "@halo-dev/ui-shared";
 import { useQueryClient } from "@tanstack/vue-query";
 import { computed, nextTick, ref, watch } from "vue";
 
 const props = defineProps<{ moment: Moment; uc: boolean }>();
-const emit = defineEmits<{
-  (event: "update:composerOpen", value: boolean): void;
-}>();
 const userStore = stores.currentUser();
 const queryClient = useQueryClient();
 
 const composerOpen = ref(false);
 const draftContent = ref("");
 const saving = ref(false);
+const deletingId = ref<string>();
+const busy = computed(() => saving.value || !!deletingId.value);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const followUps = ref<MomentFollowUp[]>(props.moment.spec.followUps || []);
 
-const canAppend = computed(() => {
-  const isOwner = userStore.currentUser?.user.metadata.name === props.moment.spec.owner;
-  const isActive = !props.moment.metadata.deletionTimestamp;
-  const hasPermission = utils.permission.has([
-    props.uc ? "uc:plugin:moments:publish" : "plugin:moments:manage",
-  ]);
-  return isOwner && isActive && hasPermission;
-});
+const isActiveOwner = computed(
+  () =>
+    !!userStore.currentUser &&
+    !props.moment.metadata.deletionTimestamp &&
+    userStore.currentUser.user.metadata.name === props.moment.spec.owner
+);
+const canAppend = computed(
+  () =>
+    isActiveOwner.value &&
+    followUps.value.length < 100 &&
+    utils.permission.has([props.uc ? "uc:plugin:moments:publish" : "plugin:moments:manage"])
+);
+const canDelete = computed(
+  () =>
+    isActiveOwner.value &&
+    utils.permission.has([props.uc ? "uc:plugin:moments:delete" : "plugin:moments:manage"])
+);
 
 const trimmedDraft = computed(() => draftContent.value.trim());
 const canSubmit = computed(
-  () => Boolean(trimmedDraft.value) && trimmedDraft.value.length <= 1000 && !saving.value
+  () =>
+    canAppend.value &&
+    Boolean(trimmedDraft.value) &&
+    trimmedDraft.value.length <= 1000 &&
+    !busy.value
 );
-
-watch(composerOpen, (value) => {
-  emit("update:composerOpen", value);
-});
 
 watch(
   () => props.moment,
@@ -85,6 +93,36 @@ async function submitFollowUp() {
   }
 }
 
+function confirmDeleteFollowUp(followUpId: string) {
+  if (!followUpId || !canDelete.value || busy.value) {
+    return;
+  }
+  const name = props.moment.metadata.name;
+  Dialog.warning({
+    title: "确定要删除这条后续吗？",
+    description: "删除后无法恢复，原文和其他后续会保留。",
+    confirmText: "删除后续",
+    confirmType: "danger",
+    onConfirm: async () => {
+      if (!canDelete.value || busy.value || props.moment.metadata.name !== name) {
+        return;
+      }
+      deletingId.value = followUpId;
+      try {
+        const params = { name, followUpId };
+        const { data } = props.uc
+          ? await momentsUcApiClient.moment.deleteMyMomentFollowUp(params)
+          : await momentsConsoleApiClient.moment.deleteMomentFollowUp(params);
+        followUps.value = data.spec.followUps || [];
+        queryClient.invalidateQueries({ queryKey: ["plugin:moments:list"] });
+        Toast.success("后续已删除");
+      } finally {
+        deletingId.value = undefined;
+      }
+    },
+  });
+}
+
 function handleKeydown(event: KeyboardEvent) {
   if (event.isComposing) {
     return;
@@ -101,6 +139,8 @@ function handleKeydown(event: KeyboardEvent) {
 }
 
 defineExpose({
+  canAppend,
+  composerOpen,
   openComposer,
 });
 </script>
@@ -121,13 +161,26 @@ defineExpose({
       </h3>
       <ol class=":uno: m-0 p-0 list-none space-y-3">
         <li v-for="followUp in followUps" :key="followUp.id">
-          <time
-            class=":uno: text-control-xs text-foreground-muted tabular-nums"
-            :datetime="followUp.createdAt"
-            :title="utils.date.format(followUp.createdAt)"
-          >
-            {{ utils.date.format(followUp.createdAt, "YYYY-MM-DD HH:mm") }}
-          </time>
+          <div class=":uno: flex gap-2 items-center">
+            <time
+              class=":uno: text-control-xs text-foreground-muted tabular-nums"
+              :datetime="followUp.createdAt"
+              :title="utils.date.format(followUp.createdAt)"
+            >
+              {{ utils.date.format(followUp.createdAt, "YYYY-MM-DD HH:mm") }}
+            </time>
+            <VButton
+              v-if="canDelete && followUp.id"
+              size="xs"
+              variant="ghost"
+              color="danger"
+              :disabled="busy"
+              :loading="deletingId === followUp.id"
+              @click="confirmDeleteFollowUp(followUp.id)"
+            >
+              删除
+            </VButton>
+          </div>
           <p
             class=":uno: text-control-md text-foreground-secondary leading-[1.75] mb-0 mt-1 whitespace-pre-wrap break-anywhere"
           >

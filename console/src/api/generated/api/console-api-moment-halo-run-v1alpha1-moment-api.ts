@@ -126,6 +126,51 @@ export const ConsoleApiMomentHaloRunV1alpha1MomentApiAxiosParamCreator = functio
             };
         },
         /**
+         * Delete a follow-up from an owned moment.
+         * @param {string} name
+         * @param {string} followUpId
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        deleteMomentFollowUp: async (name: string, followUpId: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'name' is not null or undefined
+            assertParamExists('deleteMomentFollowUp', 'name', name)
+            // verify required parameter 'followUpId' is not null or undefined
+            assertParamExists('deleteMomentFollowUp', 'followUpId', followUpId)
+            const localVarPath = `/apis/console.api.moment.halo.run/v1alpha1/moments/{name}/follow-ups/{followUpId}`
+                .replace(`{${"name"}}`, encodeURIComponent(String(name)))
+                .replace(`{${"followUpId"}}`, encodeURIComponent(String(followUpId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'DELETE', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+            // authentication bearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
          * Get a moment by name.
          * @param {string} name Moment name
          * @param {*} [options] Override http request option.
@@ -345,6 +390,19 @@ export const ConsoleApiMomentHaloRunV1alpha1MomentApiFp = function(configuration
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
         /**
+         * Delete a follow-up from an owned moment.
+         * @param {string} name
+         * @param {string} followUpId
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async deleteMomentFollowUp(name: string, followUpId: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Moment>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.deleteMomentFollowUp(name, followUpId, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['ConsoleApiMomentHaloRunV1alpha1MomentApi.deleteMomentFollowUp']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
          * Get a moment by name.
          * @param {string} name Moment name
          * @param {*} [options] Override http request option.
@@ -420,6 +478,15 @@ export const ConsoleApiMomentHaloRunV1alpha1MomentApiFactory = function (configu
             return localVarFp.createMoment(requestParameters.moment, options).then((request) => request(axios, basePath));
         },
         /**
+         * Delete a follow-up from an owned moment.
+         * @param {ConsoleApiMomentHaloRunV1alpha1MomentApiDeleteMomentFollowUpRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        deleteMomentFollowUp(requestParameters: ConsoleApiMomentHaloRunV1alpha1MomentApiDeleteMomentFollowUpRequest, options?: RawAxiosRequestConfig): AxiosPromise<Moment> {
+            return localVarFp.deleteMomentFollowUp(requestParameters.name, requestParameters.followUpId, options).then((request) => request(axios, basePath));
+        },
+        /**
          * Get a moment by name.
          * @param {ConsoleApiMomentHaloRunV1alpha1MomentApiGetMomentRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
@@ -482,6 +549,27 @@ export interface ConsoleApiMomentHaloRunV1alpha1MomentApiCreateMomentRequest {
      * @memberof ConsoleApiMomentHaloRunV1alpha1MomentApiCreateMoment
      */
     readonly moment: Moment
+}
+
+/**
+ * Request parameters for deleteMomentFollowUp operation in ConsoleApiMomentHaloRunV1alpha1MomentApi.
+ * @export
+ * @interface ConsoleApiMomentHaloRunV1alpha1MomentApiDeleteMomentFollowUpRequest
+ */
+export interface ConsoleApiMomentHaloRunV1alpha1MomentApiDeleteMomentFollowUpRequest {
+    /**
+     *
+     * @type {string}
+     * @memberof ConsoleApiMomentHaloRunV1alpha1MomentApiDeleteMomentFollowUp
+     */
+    readonly name: string
+
+    /**
+     *
+     * @type {string}
+     * @memberof ConsoleApiMomentHaloRunV1alpha1MomentApiDeleteMomentFollowUp
+     */
+    readonly followUpId: string
 }
 
 /**
@@ -630,6 +718,17 @@ export class ConsoleApiMomentHaloRunV1alpha1MomentApi extends BaseAPI {
      */
     public createMoment(requestParameters: ConsoleApiMomentHaloRunV1alpha1MomentApiCreateMomentRequest, options?: RawAxiosRequestConfig) {
         return ConsoleApiMomentHaloRunV1alpha1MomentApiFp(this.configuration).createMoment(requestParameters.moment, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * Delete a follow-up from an owned moment.
+     * @param {ConsoleApiMomentHaloRunV1alpha1MomentApiDeleteMomentFollowUpRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof ConsoleApiMomentHaloRunV1alpha1MomentApi
+     */
+    public deleteMomentFollowUp(requestParameters: ConsoleApiMomentHaloRunV1alpha1MomentApiDeleteMomentFollowUpRequest, options?: RawAxiosRequestConfig) {
+        return ConsoleApiMomentHaloRunV1alpha1MomentApiFp(this.configuration).deleteMomentFollowUp(requestParameters.name, requestParameters.followUpId, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

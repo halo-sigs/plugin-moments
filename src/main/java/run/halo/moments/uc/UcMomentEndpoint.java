@@ -72,6 +72,19 @@ public class UcMomentEndpoint implements CustomEndpoint {
                     .response(responseBuilder().responseCode("200").implementation(Moment.class))
                     .response(responseBuilder().responseCode("409")
                         .description("Concurrent updates exhausted follow-up retries. Retry the request.")))
+            .DELETE("moments/{name}/follow-ups/{followUpId}", this::deleteMyFollowUp,
+                builder -> builder.operationId("DeleteMyMomentFollowUp")
+                    .description("Delete a follow-up from an owned moment.")
+                    .tag(tag)
+                    .parameter(parameterBuilder().name("name").in(ParameterIn.PATH)
+                        .required(true).implementation(String.class))
+                    .parameter(parameterBuilder().name("followUpId").in(ParameterIn.PATH)
+                        .required(true).implementation(String.class))
+                    .response(responseBuilder().responseCode("200").implementation(Moment.class))
+                    .response(responseBuilder().responseCode("404")
+                        .description("Moment or follow-up not found."))
+                    .response(responseBuilder().responseCode("409")
+                        .description("Concurrent updates exhausted follow-up retries.")))
             .GET("moments", this::listMyMoment, builder -> {
                 builder.operationId("ListMyMoments")
                     .description("List My moments.")
@@ -200,6 +213,14 @@ public class UcMomentEndpoint implements CustomEndpoint {
             .flatMap(moment -> ServerResponse.ok().bodyValue(moment));
     }
 
+    private Mono<ServerResponse> deleteMyFollowUp(ServerRequest request) {
+        return getCurrentUser()
+            .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.UNAUTHORIZED)))
+            .flatMap(user -> followUpService.delete(request.pathVariable("name"),
+                request.pathVariable("followUpId"), user.getName()))
+            .flatMap(moment -> ServerResponse.ok().bodyValue(moment));
+    }
+
     private Mono<ServerResponse> deleteMyMoment(ServerRequest request) {
         var name = request.pathVariable("name");
         return getMyMoment(name)
@@ -217,7 +238,7 @@ public class UcMomentEndpoint implements CustomEndpoint {
                     .doOnNext(newMoment -> {
                         Moment.MomentSpec newSpec = newMoment.getSpec();
                         newSpec.setOwner(oldSpec.getOwner());
-                        // Reflections can only be appended through their dedicated endpoint.
+                        // Only the dedicated follow-up endpoints may change these records.
                         newSpec.setFollowUps(oldSpec.getFollowUps());
                         if (newSpec.getReleaseTime() == null) {
                             newSpec.setReleaseTime(oldSpec.getReleaseTime());
