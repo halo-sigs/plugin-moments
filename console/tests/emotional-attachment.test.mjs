@@ -124,6 +124,8 @@ for (const file of ["../src/components/MomentEdit.vue", "../src/uc/MomentEdit.vu
       let finish;
       let resets = 0;
       let saves = 0;
+      let clears = 0;
+      const errors = [];
       const pending = new Promise((resolve, reject) => {
         finish = fails ? reject : resolve;
       });
@@ -136,6 +138,9 @@ for (const file of ["../src/components/MomentEdit.vue", "../src/uc/MomentEdit.vu
         formState,
         saveDisable: computed(() => saving.value),
         isUpdateMode: ref(false),
+        draftStorageKey: ref("alice-draft"),
+        serializedDraft: { value: "submitted" },
+        flushDraft() {},
         uploadPendingMedia: async () => true,
         queryEditorTags() {},
         normalizeEmotion: loadUtils().normalizeEmotion,
@@ -147,6 +152,11 @@ for (const file of ["../src/components/MomentEdit.vue", "../src/uc/MomentEdit.vu
           resets++;
           formState.value = { spec: {} };
         },
+        clearDraft: () => {
+          clears++;
+          return true;
+        },
+        Toast: { error: (message) => errors.push(message) },
         console: { error() {} },
       });
       const request = submit();
@@ -159,6 +169,8 @@ for (const file of ["../src/components/MomentEdit.vue", "../src/uc/MomentEdit.vu
       await request;
       assert.equal(saving.value, false);
       assert.equal(resets, fails ? 0 : 1);
+      assert.equal(clears, fails ? 0 : 1);
+      assert.deepEqual(errors, fails ? ["发布失败，内容已保留，请重试"] : []);
       if (fails) assert.equal(formState.value.spec.emotion.weather, "晴 · 22°C");
     }
   });

@@ -6,6 +6,7 @@ import MomentMediaList from "@/components/MomentMediaList.vue";
 import MomentMediaPicker from "@/components/MomentMediaPicker.vue";
 import ReleaseTimePicker from "@/components/ReleaseTimePicker.vue";
 import TextEditorSkeleton, { type TextEditorMinHeight } from "@/components/TextEditorSkeleton.vue";
+import { useMomentDraft } from "@/composables/use-moment-draft";
 import { useMomentMedia } from "@/composables/use-moment-media";
 import { useConsoleTagQueryFetch } from "@/composables/use-tag";
 import { normalizeEmotion } from "@/utils/emotional-attachment";
@@ -159,22 +160,33 @@ const handlerCreateOrUpdateMoment = async () => {
   if (saveDisable.value) {
     return;
   }
+  const submittedForm = formState.value;
+  const submittedDraftKey = draftStorageKey.value;
+  const submittedInUpdateMode = isUpdateMode.value;
+  const stillOwnsSubmission = () =>
+    formState.value === submittedForm && draftStorageKey.value === submittedDraftKey;
   try {
     saving.value = true;
     const uploaded = await uploadPendingMedia();
     if (!uploaded) {
       return;
     }
+    if (!stillOwnsSubmission()) return;
     queryEditorTags();
     formState.value.spec.emotion = normalizeEmotion(formState.value.spec.emotion);
     if (isUpdateMode.value) {
       await handleUpdate();
     } else {
-      await handleSave(formState.value);
+      flushDraft();
+      const submittedDraft = serializedDraft.value;
+      await handleSave(submittedForm);
+      if (!stillOwnsSubmission() || serializedDraft.value !== submittedDraft) return;
+      if (!clearDraft(submittedDraftKey, submittedDraft)) return;
       handleReset();
     }
   } catch (error) {
     console.error(error);
+    Toast.error(submittedInUpdateMode ? "保存失败，请重试" : "发布失败，内容已保留，请重试");
   } finally {
     saving.value = false;
   }
@@ -262,6 +274,24 @@ const handleReset = () => {
   resetMedia([]);
 };
 
+const {
+  draftToRestore,
+  draftStorageKey,
+  serializedDraft,
+  restoreDraft,
+  discardDraft,
+  clearDraft,
+  flushDraft,
+} = useMomentDraft({
+  surface: "console",
+  enabled: () => !props.moment,
+  form: formState,
+  releaseTime,
+  isEditorEmpty,
+  resetMedia,
+  resetForm: handleReset,
+});
+
 const saveDisable = computed(() => {
   if (saving.value || emotionLoading.value || isUploadingMedia.value) {
     return true;
@@ -329,12 +359,22 @@ function handleKeydown(event: KeyboardEvent) {
     overflow="visible"
     class=":uno: shrink transition-all focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20"
   >
+    <div
+      v-if="draftToRestore"
+      class=":uno: flex flex-wrap items-center gap-2 px-4 py-3 text-control-sm"
+    >
+      <p class=":uno: mr-auto">检测到此浏览器中有未发布的草稿。</p>
+      <VButton size="sm" variant="ghost" @click="discardDraft">丢弃草稿</VButton>
+      <VButton size="sm" color="primary" @click="restoreDraft">恢复草稿</VButton>
+    </div>
     <TextEditorSkeleton
-      v-if="!isEditorReady"
+      v-if="!draftToRestore && !isEditorReady"
       :min-height="editorMinHeight"
       :show-toolbar="showToolbar"
     />
     <TextEditor
+      v-if="!draftToRestore"
+      :key="draftStorageKey"
       ref="editorRef"
       v-model:raw="formState.spec.content.raw"
       v-model:html="formState.spec.content.html"
@@ -346,11 +386,13 @@ function handleKeydown(event: KeyboardEvent) {
       :tag-query-fetch="useConsoleTagQueryFetch"
       summary-query-key="plugin:moments:summary"
       tabindex="-1"
+      :class="saving ? ':uno: pointer-events-none opacity-60' : ''"
       @ready="isEditorReady = true"
       @keydown="handleKeydown"
     />
 
     <MomentMediaList
+      v-if="!draftToRestore"
       :items="mediaItems"
       :max-count="uploadMediumNum"
       :disabled="saving"
@@ -358,9 +400,15 @@ function handleKeydown(event: KeyboardEvent) {
       @retry="retryMediaUpload"
       @reorder="reorderMediaByIds"
     />
+    <p
+      v-if="!draftToRestore && mediaItems.some((item) => item.file && item.status !== 'ready')"
+      class=":uno: px-4 pb-3 text-control-xs text-foreground-muted"
+    >
+      草稿只保留已上传的附件。待上传文件需在刷新前完成上传。
+    </p>
 
     <div
-      v-if="normalizedEmotion"
+      v-if="!draftToRestore && normalizedEmotion"
       class=":uno: text-control-xs text-foreground-muted px-3.5 pb-2.5 flex flex-wrap gap-2 items-center"
     >
       <VTag v-if="normalizedEmotion.mood" color="primary" variant="soft" size="sm" rounded>
@@ -377,6 +425,7 @@ function handleKeydown(event: KeyboardEvent) {
     </div>
 
     <div
+      v-if="!draftToRestore"
       class=":uno: px-3 py-2 border-t border-border flex flex-wrap gap-2 items-center justify-between"
     >
       <div class=":uno: flex gap-1 items-center">
