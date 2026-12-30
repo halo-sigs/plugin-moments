@@ -25,7 +25,7 @@ public class MomentFollowUpService {
     private final ReactiveExtensionClient client;
 
     public Mono<Moment> append(String name, String content, String username, boolean needsReview) {
-        if (content == null || content.isBlank() || content.strip().length() > 1000) {
+        if (!validContent(content)) {
             return Mono.error(new ServerWebInputException("后续内容须为 1～1000 个字符"));
         }
         var followUp = new Moment.MomentFollowUp();
@@ -40,17 +40,48 @@ public class MomentFollowUpService {
         });
     }
 
-    public Mono<Moment> delete(String name, String followUpId, String username) {
-        if (followUpId == null || followUpId.isBlank()) {
-            return Mono.error(new ServerWebInputException("缺少后续编号"));
+    public Mono<Moment> update(String name, String followUpId, UpdateFollowUpRequest request,
+        String username, boolean needsReview) {
+        var content = request.content();
+        var createdAt = request.createdAt();
+        if (content == null && createdAt == null) {
+            return Mono.error(new ServerWebInputException("请提供后续内容或发布时间"));
         }
-        return updateFollowUps(name, username, false, followUps -> {
-            var target = followUps.stream()
-                .filter(item -> item != null && followUpId.equals(item.getId()))
-                .findFirst()
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "后续不存在"));
-            followUps.remove(target);
+        if (content != null && !validContent(content)) {
+            return Mono.error(new ServerWebInputException("后续内容须为 1～1000 个字符"));
+        }
+        if (createdAt != null && createdAt.isAfter(Instant.now())) {
+            return Mono.error(new ServerWebInputException("发布时间不能晚于当前时间"));
+        }
+        return updateFollowUps(name, username, needsReview, followUps -> {
+            var target = findFollowUp(followUps, followUpId);
+            if (content != null) {
+                target.setContent(content.strip());
+            }
+            if (createdAt != null) {
+                target.setCreatedAt(createdAt);
+            }
         });
+    }
+
+    public Mono<Moment> delete(String name, String followUpId, String username) {
+        return updateFollowUps(name, username, false,
+            followUps -> followUps.remove(findFollowUp(followUps, followUpId)));
+    }
+
+    private static boolean validContent(String content) {
+        return content != null && !content.isBlank() && content.strip().length() <= 1000;
+    }
+
+    private static Moment.MomentFollowUp findFollowUp(List<Moment.MomentFollowUp> followUps,
+        String followUpId) {
+        if (followUpId == null || followUpId.isBlank()) {
+            throw new ServerWebInputException("缺少后续编号");
+        }
+        return followUps.stream()
+            .filter(item -> item != null && followUpId.equals(item.getId()))
+            .findFirst()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "后续不存在"));
     }
 
     private Mono<Moment> updateFollowUps(String name, String username, boolean needsReview,

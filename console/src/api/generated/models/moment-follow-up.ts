@@ -27,7 +27,7 @@ export interface MomentFollowUp {
      */
     'content': string;
     /**
-     * Server-recorded time of the follow-up
+     * Publication time of the follow-up
      * @type {string}
      * @memberof MomentFollowUp
      */

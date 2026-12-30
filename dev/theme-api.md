@@ -268,7 +268,7 @@ Finder API 由 `momentFinder` 对象提供，可在主题模板的任意位置�
 | ---- | ---- | ---- |
 | `id` | `string` | 服务器生成的记录编号，可用作前端列表 key |
 | `content` | `string` | 1～1000 个字符的纯文本后续 |
-| `createdAt` | `Instant` / ISO 8601 字符串 | 服务器记录的追加时间，不会覆盖瞬间的 `releaseTime` |
+| `createdAt` | `Instant` / ISO 8601 字符串 | 后续发布时间，默认为追加时间，作者可调整。修改后保留追加顺序及原瞬间的 `releaseTime` |
 
 原文保持在 `moment.spec.content`，后续单独读取 `moment.spec.followUps`。可以在原文下方加入：
 
@@ -285,7 +285,7 @@ Finder API 由 `momentFinder` 对象提供，可在主题模板的任意位置�
 </section>
 ```
 
-后续是纯文本，请使用 `th:text` 转义。可见性和审核状态沿用原瞬间；没有免审核权限的个人中心用户追加后，整条瞬间会重新进入审核。Finder 不提供追加方法，写入需使用[受保护的追加接口](./rest-api.md#追加后续)。
+后续是纯文本，请使用 `th:text` 转义。可见性和审核状态沿用原瞬间。没有免审核权限的个人中心用户追加或编辑后，整条瞬间会重新进入审核。Finder 只提供读取方法。写入需使用受保护的[追加接口](./rest-api.md#追加后续)或[编辑和删除接口](./rest-api.md#编辑和删除后续)。
 
 ## 类型定义
 

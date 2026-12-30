@@ -147,6 +147,84 @@ class MomentFollowUpServiceTest {
     }
 
     @Test
+    void contentEditPreservesTimestampOrderAndOriginalMomentAtCapacity() {
+        var moment = moment("alice");
+        var items = java.util.stream.IntStream.range(0, 100)
+            .mapToObj(i -> followUp(String.valueOf(i))).toList();
+        var originalTime = Instant.parse("2023-06-01T10:01:02.123456789Z");
+        items.get(42).setCreatedAt(originalTime);
+        moment.getSpec().setFollowUps(items);
+        moment.getSpec().setApproved(false);
+        when(client.fetch(Moment.class, "one")).thenReturn(Mono.just(moment));
+        when(client.update(any(Moment.class))).thenAnswer(i -> Mono.just(i.getArgument(0)));
+
+        var saved = service.update("one", "42", new UpdateFollowUpRequest("  补充  ", null),
+            "alice", false).block().getSpec();
+
+        assertThat(saved.getFollowUps()).hasSize(100);
+        assertThat(saved.getFollowUps().get(42).getId()).isEqualTo("42");
+        assertThat(saved.getFollowUps().get(42).getContent()).isEqualTo("补充");
+        assertThat(saved.getFollowUps().get(42).getCreatedAt()).isEqualTo(originalTime);
+        assertThat(saved.getFollowUps().get(41).getContent()).isEqualTo("相同内容");
+        assertThat(saved.getContent().getRaw()).isEqualTo("原始内容");
+        assertThat(saved.getReleaseTime()).isEqualTo(Instant.parse("2020-01-01T00:00:00Z"));
+        assertThat(saved.getApproved()).isFalse();
+    }
+
+    @Test
+    void changingOnlyTimeRetriesAgainstTheLatestTextAndRequiresReview() {
+        var first = moment("alice");
+        first.getSpec().setFollowUps(List.of(followUp("target")));
+        var latest = moment("alice");
+        var target = followUp("target");
+        target.setContent("另一窗口的编辑");
+        latest.getSpec().setFollowUps(List.of(followUp("other"), target));
+        latest.getSpec().setApprovedTime(Instant.now());
+        when(client.fetch(Moment.class, "one")).thenReturn(Mono.just(first), Mono.just(latest));
+        when(client.update(any(Moment.class))).thenReturn(
+            Mono.error(new OptimisticLockingFailureException("conflict")), Mono.just(latest));
+        var time = Instant.parse("2021-01-01T12:00:00Z");
+
+        var saved = service.update("one", "target", new UpdateFollowUpRequest(null, time),
+            "alice", true).block().getSpec();
+
+        assertThat(saved.getFollowUps()).extracting(Moment.MomentFollowUp::getId)
+            .containsExactly("other", "target");
+        assertThat(saved.getFollowUps().getLast().getContent()).isEqualTo("另一窗口的编辑");
+        assertThat(saved.getFollowUps().getLast().getCreatedAt()).isEqualTo(time);
+        assertThat(saved.getApproved()).isFalse();
+        assertThat(saved.getApprovedTime()).isNull();
+    }
+
+    @Test
+    void rejectsInvalidEditsBeforeWriting() {
+        for (var edit : List.of(new UpdateFollowUpRequest(null, null),
+            new UpdateFollowUpRequest("  ", Instant.now()),
+            new UpdateFollowUpRequest("a".repeat(1001), null),
+            new UpdateFollowUpRequest(null, Instant.now().plusSeconds(3600)))) {
+            assertThatThrownBy(() -> service.update("one", "target", edit, "alice", false).block())
+                .isInstanceOf(ServerWebInputException.class);
+        }
+        verify(client, never()).update(any(Moment.class));
+    }
+
+    @Test
+    void cannotEditSomeoneElsesOrDeletedMoment() {
+        var other = moment("bob");
+        var deleted = moment("alice");
+        deleted.getMetadata().setDeletionTimestamp(Instant.now());
+        for (var item : List.of(other, deleted)) {
+            item.getSpec().setFollowUps(List.of(followUp("target")));
+            when(client.fetch(Moment.class, "one")).thenReturn(Mono.just(item));
+            var edit = new UpdateFollowUpRequest("changed", null);
+            assertThatThrownBy(() -> service.update("one", "target", edit, "alice", false).block())
+                .isInstanceOfSatisfying(ResponseStatusException.class, error ->
+                    assertThat(error.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        }
+        verify(client, never()).update(any(Moment.class));
+    }
+
+    @Test
     void deletionRetriesByIdAgainstTheLatestFollowUps() {
         var first = moment("alice");
         first.getSpec().setFollowUps(List.of(followUp("earlier"), followUp("target")));

@@ -32,3 +32,4 @@ models/remove-operation.ts
 models/replace-operation.ts
 models/stats.ts
 models/test-operation.ts
+models/update-follow-up-request.ts

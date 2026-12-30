@@ -29,6 +29,8 @@ import type { ListedMoment } from '../models';
 import type { ListedMomentList } from '../models';
 // @ts-ignore
 import type { Moment } from '../models';
+// @ts-ignore
+import type { UpdateFollowUpRequest } from '../models';
 /**
  * ConsoleApiMomentHaloRunV1alpha1MomentApi - axios parameter creator
  * @export
@@ -354,6 +356,57 @@ export const ConsoleApiMomentHaloRunV1alpha1MomentApiAxiosParamCreator = functio
                 options: localVarRequestOptions,
             };
         },
+        /**
+         * Edit the content or publication time of an owned follow-up.
+         * @param {string} name
+         * @param {string} followUpId
+         * @param {UpdateFollowUpRequest} updateFollowUpRequest
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        updateMomentFollowUp: async (name: string, followUpId: string, updateFollowUpRequest: UpdateFollowUpRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'name' is not null or undefined
+            assertParamExists('updateMomentFollowUp', 'name', name)
+            // verify required parameter 'followUpId' is not null or undefined
+            assertParamExists('updateMomentFollowUp', 'followUpId', followUpId)
+            // verify required parameter 'updateFollowUpRequest' is not null or undefined
+            assertParamExists('updateMomentFollowUp', 'updateFollowUpRequest', updateFollowUpRequest)
+            const localVarPath = `/apis/console.api.moment.halo.run/v1alpha1/moments/{name}/follow-ups/{followUpId}`
+                .replace(`{${"name"}}`, encodeURIComponent(String(name)))
+                .replace(`{${"followUpId"}}`, encodeURIComponent(String(followUpId)));
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'PATCH', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication basicAuth required
+            // http basic authentication required
+            setBasicAuthToObject(localVarRequestOptions, configuration)
+
+            // authentication bearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(updateFollowUpRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
     }
 };
 
@@ -449,6 +502,20 @@ export const ConsoleApiMomentHaloRunV1alpha1MomentApiFp = function(configuration
             const localVarOperationServerBasePath = operationServerMap['ConsoleApiMomentHaloRunV1alpha1MomentApi.listTags']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
+        /**
+         * Edit the content or publication time of an owned follow-up.
+         * @param {string} name
+         * @param {string} followUpId
+         * @param {UpdateFollowUpRequest} updateFollowUpRequest
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async updateMomentFollowUp(name: string, followUpId: string, updateFollowUpRequest: UpdateFollowUpRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Moment>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.updateMomentFollowUp(name, followUpId, updateFollowUpRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['ConsoleApiMomentHaloRunV1alpha1MomentApi.updateMomentFollowUp']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
     }
 };
 
@@ -512,6 +579,15 @@ export const ConsoleApiMomentHaloRunV1alpha1MomentApiFactory = function (configu
          */
         listTags(requestParameters: ConsoleApiMomentHaloRunV1alpha1MomentApiListTagsRequest = {}, options?: RawAxiosRequestConfig): AxiosPromise<Array<string>> {
             return localVarFp.listTags(requestParameters.name, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * Edit the content or publication time of an owned follow-up.
+         * @param {ConsoleApiMomentHaloRunV1alpha1MomentApiUpdateMomentFollowUpRequest} requestParameters Request parameters.
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        updateMomentFollowUp(requestParameters: ConsoleApiMomentHaloRunV1alpha1MomentApiUpdateMomentFollowUpRequest, options?: RawAxiosRequestConfig): AxiosPromise<Moment> {
+            return localVarFp.updateMomentFollowUp(requestParameters.name, requestParameters.followUpId, requestParameters.updateFollowUpRequest, options).then((request) => request(axios, basePath));
         },
     };
 };
@@ -692,6 +768,34 @@ export interface ConsoleApiMomentHaloRunV1alpha1MomentApiListTagsRequest {
 }
 
 /**
+ * Request parameters for updateMomentFollowUp operation in ConsoleApiMomentHaloRunV1alpha1MomentApi.
+ * @export
+ * @interface ConsoleApiMomentHaloRunV1alpha1MomentApiUpdateMomentFollowUpRequest
+ */
+export interface ConsoleApiMomentHaloRunV1alpha1MomentApiUpdateMomentFollowUpRequest {
+    /**
+     *
+     * @type {string}
+     * @memberof ConsoleApiMomentHaloRunV1alpha1MomentApiUpdateMomentFollowUp
+     */
+    readonly name: string
+
+    /**
+     *
+     * @type {string}
+     * @memberof ConsoleApiMomentHaloRunV1alpha1MomentApiUpdateMomentFollowUp
+     */
+    readonly followUpId: string
+
+    /**
+     *
+     * @type {UpdateFollowUpRequest}
+     * @memberof ConsoleApiMomentHaloRunV1alpha1MomentApiUpdateMomentFollowUp
+     */
+    readonly updateFollowUpRequest: UpdateFollowUpRequest
+}
+
+/**
  * ConsoleApiMomentHaloRunV1alpha1MomentApi - object-oriented interface
  * @export
  * @class ConsoleApiMomentHaloRunV1alpha1MomentApi
@@ -762,6 +866,17 @@ export class ConsoleApiMomentHaloRunV1alpha1MomentApi extends BaseAPI {
      */
     public listTags(requestParameters: ConsoleApiMomentHaloRunV1alpha1MomentApiListTagsRequest = {}, options?: RawAxiosRequestConfig) {
         return ConsoleApiMomentHaloRunV1alpha1MomentApiFp(this.configuration).listTags(requestParameters.name, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * Edit the content or publication time of an owned follow-up.
+     * @param {ConsoleApiMomentHaloRunV1alpha1MomentApiUpdateMomentFollowUpRequest} requestParameters Request parameters.
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     * @memberof ConsoleApiMomentHaloRunV1alpha1MomentApi
+     */
+    public updateMomentFollowUp(requestParameters: ConsoleApiMomentHaloRunV1alpha1MomentApiUpdateMomentFollowUpRequest, options?: RawAxiosRequestConfig) {
+        return ConsoleApiMomentHaloRunV1alpha1MomentApiFp(this.configuration).updateMomentFollowUp(requestParameters.name, requestParameters.followUpId, requestParameters.updateFollowUpRequest, options).then((request) => request(this.axios, this.basePath));
     }
 }
 

@@ -28,6 +28,7 @@ import run.halo.app.extension.GroupVersion;
 import run.halo.app.extension.ListResult;
 import run.halo.moments.followup.FollowUpRequest;
 import run.halo.moments.followup.MomentFollowUpService;
+import run.halo.moments.followup.UpdateFollowUpRequest;
 import run.halo.moments.service.MomentService;
 
 /**
@@ -59,6 +60,23 @@ public class MomentEndpoint implements CustomEndpoint {
                     .response(responseBuilder().responseCode("200").implementation(Moment.class))
                     .response(responseBuilder().responseCode("409")
                         .description("Concurrent updates exhausted follow-up retries. Retry the request.")))
+            .PATCH("moments/{name}/follow-ups/{followUpId}", this::updateFollowUp,
+                builder -> builder.operationId("UpdateMomentFollowUp")
+                    .description("Edit the content or publication time of an owned follow-up.")
+                    .tag(tag)
+                    .parameter(parameterBuilder().name("name").in(ParameterIn.PATH)
+                        .required(true).implementation(String.class))
+                    .parameter(parameterBuilder().name("followUpId").in(ParameterIn.PATH)
+                        .required(true).implementation(String.class))
+                    .requestBody(requestBodyBuilder().required(true)
+                        .implementation(UpdateFollowUpRequest.class))
+                    .response(responseBuilder().responseCode("400")
+                        .description("Invalid content or publication time."))
+                    .response(responseBuilder().responseCode("200").implementation(Moment.class))
+                    .response(responseBuilder().responseCode("404")
+                        .description("Moment or follow-up not found."))
+                    .response(responseBuilder().responseCode("409")
+                        .description("Concurrent updates exhausted follow-up retries.")))
             .DELETE("moments/{name}/follow-ups/{followUpId}", this::deleteFollowUp,
                 builder -> builder.operationId("DeleteMomentFollowUp")
                     .description("Delete a follow-up from an owned moment.")
@@ -161,6 +179,16 @@ public class MomentEndpoint implements CustomEndpoint {
                 .switchIfEmpty(Mono.error(new ServerWebInputException("请输入后续内容")))
                 .flatMap(body -> followUpService.append(request.pathVariable("name"),
                     body.content(), username, false)))
+            .flatMap(moment -> ServerResponse.ok().bodyValue(moment));
+    }
+
+    private Mono<ServerResponse> updateFollowUp(ServerRequest request) {
+        return getCurrentUser()
+            .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.UNAUTHORIZED)))
+            .flatMap(username -> request.bodyToMono(UpdateFollowUpRequest.class)
+                .switchIfEmpty(Mono.error(new ServerWebInputException("请提供后续内容或发布时间")))
+                .flatMap(body -> followUpService.update(request.pathVariable("name"),
+                    request.pathVariable("followUpId"), body, username, false)))
             .flatMap(moment -> ServerResponse.ok().bodyValue(moment));
     }
 

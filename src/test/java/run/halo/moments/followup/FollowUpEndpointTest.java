@@ -7,6 +7,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -66,8 +67,66 @@ class FollowUpEndpointTest {
         api.post().uri("/moments/one/follow-ups")
             .bodyValue(new FollowUpRequest("later"))
             .exchange().expectStatus().isUnauthorized();
+        api.patch().uri("/moments/one/follow-ups/target")
+            .bodyValue(new UpdateFollowUpRequest("changed", null))
+            .exchange().expectStatus().isUnauthorized();
         api.delete().uri("/moments/one/follow-ups/target")
             .exchange().expectStatus().isUnauthorized();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void editsOneFollowUpAndAppliesTheAppendReviewPolicy(boolean uc) {
+        var client = mock(ReactiveExtensionClient.class);
+        var moment = new Moment();
+        var metadata = new Metadata();
+        metadata.setName("one");
+        moment.setMetadata(metadata);
+        var spec = new Moment.MomentSpec();
+        moment.setSpec(spec);
+        spec.setOwner("alice");
+        spec.setApproved(true);
+        spec.setApprovedTime(Instant.now());
+        var target = new Moment.MomentFollowUp();
+        target.setId("target");
+        target.setCreatedAt(Instant.parse("2025-02-02T00:00:00Z"));
+        target.setContent("first");
+        spec.setFollowUps(List.of(target));
+        when(client.fetch(Moment.class, "one")).thenReturn(Mono.just(moment));
+        when(client.update(any(Moment.class))).thenAnswer(i -> Mono.just(i.getArgument(0)));
+        var api = api(uc, new MomentFollowUpService(client), false, true);
+        var path = "/moments/one/follow-ups/target";
+        api.patch().uri(path)
+            .header("Content-Type", "application/json")
+            .bodyValue("""
+                {"content":"  改正  ","createdAt":"2025-02-01T11:30:00+08:00","id":"ignored"}
+                """)
+            .exchange().expectStatus().isOk().expectBody()
+            .jsonPath("$.spec.followUps[0].id").isEqualTo("target")
+            .jsonPath("$.spec.followUps[0].content").isEqualTo("改正")
+            .jsonPath("$.spec.followUps[0].createdAt").isEqualTo("2025-02-01T03:30:00Z")
+            .jsonPath("$.spec.approved").isEqualTo(!uc);
+        assertThat(spec.getApprovedTime() == null).isEqualTo(uc);
+
+        api.patch().uri(path).exchange().expectStatus().isBadRequest();
+        api.patch().uri(path).header("Content-Type", "application/json")
+            .bodyValue("{\"createdAt\":\"invalid\"}")
+            .exchange().expectStatus().isBadRequest();
+        api.patch().uri("/moments/one/follow-ups/missing")
+            .bodyValue(new UpdateFollowUpRequest("later", null))
+            .exchange().expectStatus().isNotFound();
+        verify(client).update(any(Moment.class));
+    }
+
+    @Test
+    void ucApprovalRoleCanEditWithoutAnotherReview() {
+        var service = mock(MomentFollowUpService.class);
+        var patch = new UpdateFollowUpRequest("edited", null);
+        when(service.update("one", "target", patch, "alice", false))
+            .thenReturn(Mono.just(new Moment()));
+        api(true, service, true, true).patch().uri("/moments/one/follow-ups/target")
+            .bodyValue(patch).exchange().expectStatus().isOk();
+        verify(service).update("one", "target", patch, "alice", false);
     }
 
     @ParameterizedTest

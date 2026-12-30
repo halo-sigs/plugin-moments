@@ -1,3 +1,4 @@
+import * as axios from "axios";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -5,15 +6,18 @@ import ts from "typescript";
 import * as vue from "vue";
 import { compileScript, parse } from "vue/compiler-sfc";
 
-const source = readFileSync(
-  new URL("../src/components/MomentFollowUps.vue", import.meta.url),
-  "utf8"
-);
-const script = compileScript(parse(source).descriptor, { id: "moment-follow-ups" });
-const js = ts.transpile(script.content, {
-  target: ts.ScriptTarget.ES2022,
-  module: ts.ModuleKind.CommonJS,
-});
+function compileComponent(name) {
+  const source = readFileSync(new URL(`../src/components/${name}.vue`, import.meta.url), "utf8");
+  const script = compileScript(parse(source).descriptor, { id: name });
+  const js = ts.transpile(script.content, {
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.CommonJS,
+  });
+  return new Function("require", "exports", "console", js);
+}
+
+const loadFollowUps = compileComponent("MomentFollowUps");
+const loadPicker = compileComponent("ReleaseTimePicker");
 
 function setup(uc, request, options = {}) {
   const invalidatedKeys = [];
@@ -36,17 +40,20 @@ function setup(uc, request, options = {}) {
     },
   });
   const modules = {
+    axios,
     vue,
     "@/api": {
       momentsConsoleApiClient: {
         moment: {
           appendMomentFollowUp: (params) => request(params, false),
+          updateMomentFollowUp: (params) => request(params, false),
           deleteMomentFollowUp: (params) => request(params, false),
         },
       },
       momentsUcApiClient: {
         moment: {
           appendMyMomentFollowUp: (params) => request(params, true),
+          updateMyMomentFollowUp: (params) => request(params, true),
           deleteMyMomentFollowUp: (params) => request(params, true),
         },
       },
@@ -62,11 +69,17 @@ function setup(uc, request, options = {}) {
     },
     "@halo-dev/components": {
       Dialog: { warning: (dialog) => dialogs.push(dialog) },
-      Toast: { success: (message) => toasts.push(message) },
+      Toast: {
+        success: (message) => toasts.push(message),
+        warning: (message) => toasts.push(message),
+      },
     },
   };
+  const picker = {};
+  loadPicker((id) => modules[id], picker, console);
+  modules["./ReleaseTimePicker.vue"] = picker;
   const exports = {};
-  new Function("require", "exports", "console", js)((id) => modules[id], exports, { error() {} });
+  loadFollowUps((id) => modules[id], exports, { error() {} });
   const state = exports.default.setup(props, { expose() {} });
   state.composerOpen.value = true;
   state.draftContent.value = "  活动已结束。  ";
@@ -74,6 +87,136 @@ function setup(uc, request, options = {}) {
 }
 
 for (const uc of [false, true]) {
+  const entry = { id: "target", content: "原后续", createdAt: "2023-05-01T12:34:56.123456Z" };
+
+  test(`${uc ? "UC" : "Console"}: editing at capacity only patches changed fields`, async () => {
+    const followUps = Array.from({ length: 100 }, (_, i) => ({ ...entry, id: String(i) }));
+    const calls = [];
+    const inline = setup(
+      uc,
+      async (params, endpointUc) => {
+        calls.push({ ...params, endpointUc });
+        followUps[42] = { ...followUps[42], ...params.updateFollowUpRequest };
+        return { data: { spec: { followUps: [...followUps], approved: !uc } } };
+      },
+      { followUps: [...followUps] }
+    );
+    assert.equal(inline.canAppend.value, false);
+    inline.editFollowUp(inline.followUps.value[42]);
+    assert.equal(inline.editing.value.content, entry.content);
+    assert.equal(inline.changes.value, undefined);
+    inline.editing.value.content = " 更正 ";
+    await inline.saveEdit();
+    assert.deepEqual(calls[0], {
+      endpointUc: uc,
+      name: "one",
+      followUpId: "42",
+      updateFollowUpRequest: { content: "更正" },
+    });
+    assert.equal(inline.followUps.value[42].createdAt, entry.createdAt);
+    assert.equal(inline.editing.value, undefined);
+    assert.deepEqual(inline.toasts, [uc ? "后续已更新，等待审核" : "后续已更新"]);
+    inline.editFollowUp(inline.followUps.value[42]);
+    inline.editing.value.time = new Date("2024-01-03T11:00:00+08:00");
+    await inline.saveEdit();
+    assert.deepEqual(calls[1].updateFollowUpRequest, { createdAt: "2024-01-03T03:00:00.000Z" });
+    assert.equal(inline.followUps.value[42].content, "更正");
+    assert.equal(inline.followUps.value.length, 100);
+    assert.equal(inline.draftContent.value, "  活动已结束。  ");
+    assert.ok(inline.invalidatedKeys.some(([key]) => key === "plugin:moments:list"));
+  });
+
+  test(`${uc ? "UC" : "Console"}: only active owners with publish permission may edit`, () => {
+    for (const options of [
+      { owner: "bob" },
+      { deletionTimestamp: "2025-01-01T00:00:00Z" },
+      { permissions: [uc ? "uc:plugin:moments:delete" : "plugin:moments:view"] },
+    ]) {
+      const inline = setup(uc, assert.fail, { ...options, followUps: [entry] });
+      inline.editFollowUp(entry);
+      assert.equal(inline.editing.value, undefined);
+    }
+  });
+
+  test(`${uc ? "UC" : "Console"}: invalid and cancelled edits preserve the original and append draft`, async () => {
+    let calls = 0;
+    const inline = setup(
+      uc,
+      () => {
+        calls++;
+      },
+      { followUps: [entry] }
+    );
+    inline.editFollowUp(entry);
+    for (const content of [entry.content, "   ", "a".repeat(1001)]) {
+      inline.editing.value.content = content;
+      await inline.saveEdit();
+    }
+    inline.editing.value.content = "改动";
+    inline.editing.value.time = new Date(Date.now() + 3600000);
+    await inline.saveEdit();
+    inline.cancelEdit();
+    assert.equal(calls, 0);
+    assert.equal(inline.editing.value, undefined);
+    assert.deepEqual(inline.followUps.value, [entry]);
+    assert.equal(inline.draftContent.value, "  活动已结束。  ");
+  });
+
+  test(`${uc ? "UC" : "Console"}: stale edits and deletions refresh the list on 404`, async () => {
+    const missing = new axios.AxiosError("gone", "ERR_BAD_REQUEST", undefined, undefined, {
+      status: 404,
+    });
+    const inline = setup(uc, () => Promise.reject(missing), { followUps: [entry] });
+    inline.editFollowUp(entry);
+    inline.editing.value.content = "修改";
+    await inline.saveEdit();
+    assert.equal(inline.editing.value.content, "修改");
+    assert.deepEqual(inline.invalidatedKeys, [["plugin:moments:list"]]);
+    inline.props.moment = {
+      ...inline.props.moment,
+      spec: { ...inline.props.moment.spec, followUps: [] },
+    };
+    await vue.nextTick();
+    assert.equal(inline.editing.value, undefined);
+    assert.deepEqual(inline.toasts, ["这条后续已被删除"]);
+
+    const deletion = setup(uc, () => Promise.reject(missing), { followUps: [entry] });
+    deletion.confirmDeleteFollowUp(entry.id);
+    await assert.rejects(deletion.dialogs[0].onConfirm(), /gone/);
+    assert.deepEqual(deletion.invalidatedKeys, [["plugin:moments:list"]]);
+    assert.equal(deletion.busy.value, false);
+  });
+
+  test(`${uc ? "UC" : "Console"}: edits survive failure, prevent duplicate submission and retry`, async () => {
+    const calls = [];
+    const inline = setup(
+      uc,
+      async (params) => {
+        calls.push(params);
+        if (calls.length === 1) throw new Error("offline");
+        return { data: { spec: { followUps: [{ ...entry, ...params.updateFollowUpRequest }] } } };
+      },
+      { followUps: [entry] }
+    );
+    inline.editFollowUp(entry);
+    inline.editing.value.content = "新内容";
+    inline.editing.value.time = null;
+    const before = Date.now();
+    const failed = inline.saveEdit();
+    inline.cancelEdit();
+    await inline.saveEdit();
+    await failed;
+    assert.equal(calls.length, 1);
+    assert.equal(inline.editing.value.content, "新内容");
+    assert.deepEqual(inline.toasts, []);
+    await inline.saveEdit();
+    assert.equal(calls.length, 2);
+    assert.equal(calls[1].updateFollowUpRequest.content, "新内容");
+    const savedTime = Date.parse(calls[1].updateFollowUpRequest.createdAt);
+    assert.ok(savedTime >= before && savedTime <= Date.now());
+    assert.equal(inline.editing.value, undefined);
+  });
+
   test(`${uc ? "UC" : "Console"}: confirmation deletes by ID once and restores the append action`, async () => {
     const followUps = Array.from({ length: 100 }, (_, i) => ({
       id: String(i),

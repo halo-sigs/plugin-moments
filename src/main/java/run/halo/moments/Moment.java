@@ -72,7 +72,7 @@ public class Moment extends AbstractExtension {
         private String content;
 
         @JsonFormat(shape = JsonFormat.Shape.STRING)
-        @Schema(requiredMode = REQUIRED, description = "Server-recorded time of the follow-up")
+        @Schema(requiredMode = REQUIRED, description = "Publication time of the follow-up")
         private Instant createdAt;
     }
 
