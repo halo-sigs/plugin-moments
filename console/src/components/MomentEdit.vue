@@ -34,10 +34,12 @@ const props = withDefaults(
   defineProps<{
     moment?: Moment;
     autofocus?: boolean | "start" | "end";
+    embedded?: boolean;
   }>(),
   {
     moment: undefined,
     autofocus: false,
+    embedded: false,
   }
 );
 
@@ -324,10 +326,15 @@ function handleKeydown(event: KeyboardEvent) {
 </script>
 
 <template>
-  <VCard
-    flush
-    overflow="visible"
-    class=":uno: shrink transition-all focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20"
+  <component
+    :is="embedded ? 'div' : VCard"
+    :flush="embedded ? undefined : true"
+    :overflow="embedded ? undefined : 'visible'"
+    :class="
+      embedded
+        ? ':uno: bg-surface'
+        : ':uno: shrink transition-all focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20'
+    "
   >
     <TextEditorSkeleton
       v-if="!isEditorReady"
@@ -470,5 +477,5 @@ function handleKeydown(event: KeyboardEvent) {
         </div>
       </div>
     </div>
-  </VCard>
+  </component>
 </template>

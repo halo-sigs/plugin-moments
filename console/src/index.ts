@@ -1,7 +1,7 @@
 import type { Extension } from "@halo-dev/api-client";
 import { type CommentSubjectRefResult, definePlugin, utils } from "@halo-dev/ui-shared";
 import "uno.css";
-import { markRaw } from "vue";
+import { defineAsyncComponent, markRaw } from "vue";
 import MingcuteMomentsLine from "~icons/mingcute/moment-line";
 import type { Moment } from "./api/generated";
 import "./styles/index.scss";
@@ -45,6 +45,26 @@ export default definePlugin({
     },
   ],
   extensionPoints: {
+    "console:dashboard:widgets:create": () => {
+      return [
+        {
+          id: "composer",
+          component: markRaw(
+            defineAsyncComponent(() => import("@/widgets/DashboardMomentWidget.vue"))
+          ),
+          group: "瞬间",
+          defaultSize: {
+            w: 6,
+            h: 8,
+            minW: 3,
+            minH: 6,
+            maxW: 12,
+            maxH: 16,
+          },
+          permissions: ["plugin:moments:manage"],
+        },
+      ];
+    },
     "comment:subject-ref:create": () => {
       return [
         {
