@@ -281,6 +281,9 @@ defineExpose({
 
       .editor-main-content > .ProseMirror {
         flex: 1 1 0%;
+        width: 100%;
+        max-width: none !important;
+        margin: 0 !important;
         overflow: auto;
       }
     }
