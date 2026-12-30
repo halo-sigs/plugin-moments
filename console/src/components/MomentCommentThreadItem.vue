@@ -25,7 +25,7 @@ import {
 import { utils } from "@halo-dev/ui-shared";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { isAxiosError } from "axios";
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, ref, toRef, watch } from "vue";
 import MingcuteLockLine from "~icons/mingcute/lock-line";
 import MomentCommentAuthor from "./MomentCommentAuthor.vue";
 
@@ -110,7 +110,7 @@ const {
   isLoading: isRepliesLoading,
   refetch: refetchReplies,
 } = useQuery<ListedReply[]>({
-  queryKey: ["plugin:moments:inline-replies", () => props.momentName, commentName],
+  queryKey: ["plugin:moments:inline-replies", toRef(props, "momentName"), commentName],
   enabled: computed(() => repliesExpanded.value && (replyCount.value > 0 || isReplyingHere.value)),
   queryFn: async () => {
     const { data } = await consoleApiClient.content.reply.listReplies({
@@ -150,10 +150,11 @@ function resolveQuotedAuthorName(reply: ListedReply): string | undefined {
 function notifyChanged() {
   if (repliesExpanded.value) {
     refetchReplies();
+  } else {
+    queryClient.invalidateQueries({
+      queryKey: ["plugin:moments:inline-replies", props.momentName, commentName.value],
+    });
   }
-  queryClient.invalidateQueries({
-    queryKey: ["plugin:moments:inline-replies", props.momentName, commentName.value],
-  });
   emit("changed");
 }
 
