@@ -18,7 +18,7 @@ import {
 import { utils } from "@halo-dev/ui-shared";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { chunk } from "es-toolkit";
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, ref, toRef, watch } from "vue";
 import MingcuteFullscreen2Line from "~icons/mingcute/fullscreen-2-line";
 import MingcuteLockLine from "~icons/mingcute/lock-line";
 import MomentCommentThreadItem, { type InlineReplyTarget } from "./MomentCommentThreadItem.vue";
@@ -55,7 +55,7 @@ const {
   isFetching,
   refetch,
 } = useQuery<ListedCommentList>({
-  queryKey: ["plugin:moments:inline-comments", () => props.subjectRefKey],
+  queryKey: ["plugin:moments:inline-comments", toRef(props, "subjectRefKey")],
   enabled: canViewComments,
   queryFn: async () => {
     const { data } = await consoleApiClient.content.comment.listComments({
@@ -88,12 +88,16 @@ watch(
   }
 );
 
-function refreshAllComments() {
+function refreshComments() {
   refetch();
+  queryClient.invalidateQueries({ queryKey: ["plugin:moments:list"] });
+}
+
+function refreshAllComments() {
+  refreshComments();
   queryClient.invalidateQueries({
     queryKey: ["plugin:moments:inline-replies", props.momentName],
   });
-  queryClient.invalidateQueries({ queryKey: ["plugin:moments:list"] });
 }
 
 async function handleApproveAll() {
@@ -349,7 +353,7 @@ function handleRootKeydown(event: KeyboardEvent) {
             }
           "
           @close-reply="activeReplyTarget = null"
-          @changed="refreshAllComments"
+          @changed="refreshComments"
         />
       </ul>
 
