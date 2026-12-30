@@ -332,7 +332,7 @@ function handleKeydown(event: KeyboardEvent) {
     :overflow="embedded ? undefined : 'visible'"
     :class="
       embedded
-        ? ':uno: bg-surface'
+        ? ':uno: bg-surface flex h-full min-h-0 flex-col'
         : ':uno: shrink transition-all focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20'
     "
   >
@@ -353,6 +353,7 @@ function handleKeydown(event: KeyboardEvent) {
       :tag-query-fetch="useConsoleTagQueryFetch"
       summary-query-key="plugin:moments:summary"
       tabindex="-1"
+      :class="embedded ? ':uno: halo-moment-editor--fill' : ''"
       @ready="isEditorReady = true"
       @keydown="handleKeydown"
     />

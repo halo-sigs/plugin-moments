@@ -247,6 +247,43 @@ defineExpose({
     &.halo-moment-editor--compact .ProseMirror {
       min-height: 5.25rem;
     }
+
+    &.halo-moment-editor--fill {
+      display: flex;
+      flex: 1 1 0%;
+      flex-direction: column;
+      min-height: 0;
+
+      .halo-moment-editor-skeleton {
+        flex: 1 1 0%;
+      }
+
+      .halo-rich-text-editor,
+      .editor-entry,
+      .editor-main {
+        display: flex;
+        flex: 1 1 0%;
+        flex-direction: column;
+        min-height: 0;
+      }
+
+      .editor-header {
+        flex: none;
+      }
+
+      .editor-main-content {
+        display: flex;
+        flex: 1 1 0%;
+        flex-direction: column;
+        min-height: 0;
+        overflow: auto;
+      }
+
+      .editor-main-content > .ProseMirror {
+        flex: 1 1 0%;
+        overflow: auto;
+      }
+    }
   }
 }
 </style>

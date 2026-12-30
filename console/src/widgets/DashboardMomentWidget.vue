@@ -19,7 +19,7 @@ defineProps<{
         <VButton size="sm" color="primary">发布</VButton>
       </div>
     </div>
-    <div v-else class=":uno: moments-content">
+    <div v-else class=":uno: moments-content flex flex-col h-full min-h-0">
       <MomentEdit embedded />
     </div>
   </WidgetCard>
