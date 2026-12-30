@@ -1018,6 +1018,11 @@
             "minLength" : 1,
             "type" : "string",
             "description" : "Plain-text follow-up"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "Publication time of this follow-up, no later than now"
           }
         }
       },

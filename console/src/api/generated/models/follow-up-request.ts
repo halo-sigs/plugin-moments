@@ -26,4 +26,10 @@ export interface FollowUpRequest {
      * @memberof FollowUpRequest
      */
     'content': string;
+    /**
+     * Publication time of this follow-up, no later than now
+     * @type {string}
+     * @memberof FollowUpRequest
+     */
+    'createdAt'?: string;
 }

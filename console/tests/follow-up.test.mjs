@@ -303,7 +303,9 @@ for (const uc of [false, true]) {
     const inline = setup(uc, (params, endpointUc) => {
       calls += 1;
       assert.equal(endpointUc, uc);
-      assert.deepEqual(params, { name: "one", followUpRequest: { content: "活动已结束。" } });
+      assert.equal(params.name, "one");
+      assert.equal(params.followUpRequest.content, "活动已结束。");
+      assert.match(params.followUpRequest.createdAt, /^\d{4}-\d{2}-\d{2}T/);
       return pending;
     });
     const savedMoment = {

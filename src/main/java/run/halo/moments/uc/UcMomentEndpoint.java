@@ -224,7 +224,7 @@ public class UcMomentEndpoint implements CustomEndpoint {
                 .switchIfEmpty(Mono.error(new ServerWebInputException("请输入后续内容")))
                 .flatMap(body -> canSkipReview(user)
                     .flatMap(approved -> followUpService.append(request.pathVariable("name"),
-                        body.content(), user.getName(), !approved))))
+                        body.content(), body.createdAt(), user.getName(), !approved))))
             .flatMap(moment -> ServerResponse.ok().bodyValue(moment));
     }
 

@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, ref, watch } from "vue";
 import MingcuteTimeLine from "~icons/mingcute/time-line";
 
 const model = defineModel<Date | null>({ required: true });
+const props = defineProps<{ disabled?: boolean }>();
 
 function pad(value: number) {
   return String(value).padStart(2, "0");
@@ -108,6 +109,7 @@ const label = computed(() => {
 
 <template>
   <VDatePickerDropdown
+    :disabled="props.disabled"
     v-model:open="open"
     mode="datetime"
     locale="zh-CN"
@@ -126,6 +128,7 @@ const label = computed(() => {
   >
     <template #trigger>
       <VButton
+        :disabled="props.disabled"
         :label="label"
         :variant="model ? 'soft' : 'ghost'"
         :color="model ? 'primary' : 'neutral'"

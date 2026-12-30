@@ -29,7 +29,7 @@ class FollowUpEndpointTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void appendUsesServerTimeAndPreservesTheOriginal(boolean uc) {
+    void appendUsesRequestedTimeAndPreservesTheOriginal(boolean uc) {
         var client = mock(ReactiveExtensionClient.class);
         var moment = new Moment();
         var metadata = new Metadata();
@@ -54,7 +54,7 @@ class FollowUpEndpointTest {
             .jsonPath("$.spec.content.raw").isEqualTo("original")
             .jsonPath("$.spec.followUps[0].content").isEqualTo("后来放下了")
             .jsonPath("$.spec.followUps[0].createdAt").value(time ->
-                assertThat(time.toString()).doesNotStartWith("1900"))
+                assertThat(time.toString()).isEqualTo("1900-01-01T00:00:00Z"))
             .jsonPath("$.spec.followUps[0].id").value(id ->
                 assertThat(id).isNotEqualTo("forged"))
             .jsonPath("$.spec.approved").isEqualTo(!uc);
@@ -193,11 +193,11 @@ class FollowUpEndpointTest {
         var service = mock(MomentFollowUpService.class);
         var result = new Moment();
         result.setSpec(new Moment.MomentSpec());
-        when(service.append("one", "later", "alice", false)).thenReturn(Mono.just(result));
+        when(service.append("one", "later", null, "alice", false)).thenReturn(Mono.just(result));
         api(true, service, true, true).post().uri("/moments/one/follow-ups")
             .bodyValue(new FollowUpRequest("later"))
             .exchange().expectStatus().isOk();
-        verify(service).append("one", "later", "alice", false);
+        verify(service).append("one", "later", null, "alice", false);
     }
 
     private WebTestClient api(boolean uc, MomentFollowUpService service,

@@ -25,13 +25,21 @@ public class MomentFollowUpService {
     private final ReactiveExtensionClient client;
 
     public Mono<Moment> append(String name, String content, String username, boolean needsReview) {
+        return append(name, content, null, username, needsReview);
+    }
+
+    public Mono<Moment> append(String name, String content, Instant createdAt, String username,
+        boolean needsReview) {
         if (!validContent(content)) {
             return Mono.error(new ServerWebInputException("后续内容须为 1～1000 个字符"));
+        }
+        if (createdAt != null && createdAt.isAfter(Instant.now())) {
+            return Mono.error(new ServerWebInputException("发布时间不能晚于当前时间"));
         }
         var followUp = new Moment.MomentFollowUp();
         followUp.setId(UUID.randomUUID().toString());
         followUp.setContent(content.strip());
-        followUp.setCreatedAt(Instant.now());
+        followUp.setCreatedAt(createdAt == null ? Instant.now() : createdAt);
         return updateFollowUps(name, username, needsReview, followUps -> {
             if (followUps.size() >= 100) {
                 throw new ServerWebInputException("每条瞬间最多追加 100 条后续");

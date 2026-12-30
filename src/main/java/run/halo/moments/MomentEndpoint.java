@@ -178,7 +178,7 @@ public class MomentEndpoint implements CustomEndpoint {
             .flatMap(username -> request.bodyToMono(FollowUpRequest.class)
                 .switchIfEmpty(Mono.error(new ServerWebInputException("请输入后续内容")))
                 .flatMap(body -> followUpService.append(request.pathVariable("name"),
-                    body.content(), username, false)))
+                    body.content(), body.createdAt(), username, false)))
             .flatMap(moment -> ServerResponse.ok().bodyValue(moment));
     }
 

@@ -14,6 +14,7 @@ const queryClient = useQueryClient();
 
 const composerOpen = ref(false);
 const draftContent = ref("");
+const draftTime = ref<Date | null>(new Date());
 const saving = ref(false);
 const editing = ref<{
   original: MomentFollowUp;
@@ -61,6 +62,7 @@ watch(
       editing.value = undefined;
       composerOpen.value = false;
       draftContent.value = "";
+      draftTime.value = null;
     } else if (
       editing.value &&
       !followUps.value.some((item) => item.id === editing.value?.original.id)
@@ -73,6 +75,7 @@ watch(
 
 async function openComposer() {
   composerOpen.value = true;
+  draftTime.value = new Date();
   await nextTick();
   textareaRef.value?.focus();
 }
@@ -83,6 +86,7 @@ function closeComposer() {
   }
   composerOpen.value = false;
   draftContent.value = "";
+  draftTime.value = null;
 }
 
 function refreshAfterSave(moment: Moment) {
@@ -106,7 +110,10 @@ async function submitFollowUp() {
   try {
     const params = {
       name: props.moment.metadata.name,
-      followUpRequest: { content: trimmedDraft.value },
+      followUpRequest: {
+        content: trimmedDraft.value,
+        createdAt: draftTime.value?.toISOString(),
+      },
     };
     const { data } = props.uc
       ? await momentsUcApiClient.moment.appendMyMomentFollowUp(params)
@@ -115,6 +122,7 @@ async function submitFollowUp() {
       refreshAfterSave(data);
       draftContent.value = "";
       composerOpen.value = false;
+      draftTime.value = null;
     }
     Toast.success(data.spec.approved === false ? "后续已追加，等待审核" : "后续已追加");
   } catch (error) {
@@ -349,20 +357,21 @@ defineExpose({
       v-if="composerOpen && canAppend"
       class=":uno: mt-2.5 p-3 border border-border rounded-base bg-surface-subtle"
     >
-      <div
-        class=":uno: border border-input rounded-base bg-surface transition-all focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25"
-      >
-        <textarea
-          ref="textareaRef"
-          v-model="draftContent"
-          :disabled="saving"
-          maxlength="1000"
-          rows="3"
-          placeholder="补充这条瞬间的最新进展或说明…（⌘/Ctrl + Enter 提交）"
-          class=":uno: text-control-md text-foreground px-3 py-2 border-none bg-transparent w-full block resize-y placeholder:text-foreground-muted focus:outline-hidden"
-          @keydown="handleKeydown"
-        />
+      <div class=":uno: mb-2 flex flex-wrap gap-2 items-center justify-between">
+        <span class=":uno: text-control-sm text-foreground font-medium">追加后续</span>
+        <ReleaseTimePicker v-model="draftTime" :disabled="saving" />
       </div>
+      <textarea
+        ref="textareaRef"
+        v-model="draftContent"
+        aria-label="后续内容"
+        :disabled="saving"
+        maxlength="1000"
+        rows="3"
+        placeholder="补充这条瞬间的最新进展或说明…（⌘/Ctrl + Enter 提交）"
+        class=":uno: text-control-md text-foreground px-3 py-2 border border-input rounded-base bg-surface w-full block resize-y placeholder:text-foreground-muted focus:outline-hidden focus:border-ring focus:ring-2 focus:ring-ring/25"
+        @keydown="handleKeydown"
+      />
       <div class=":uno: mt-2 flex flex-wrap gap-2 items-center justify-between">
         <span class=":uno: text-control-xs text-foreground-muted tabular-nums">
           保留原内容并记录追加时间 · {{ draftContent.length }}/1000
