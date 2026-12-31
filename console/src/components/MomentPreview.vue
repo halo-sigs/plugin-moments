@@ -272,7 +272,7 @@ defineOptions({
         </span>
       </VButton>
       <VButton
-        v-if="followUpsRef?.canAppend && !followUpsRef.composerOpen"
+        v-if="followUpsRef?.canAppend && !followUpsRef.composerOpen && !followUpsRef.hasFollowUps"
         class=":uno: moment-item-hover-action"
         size="sm"
         variant="ghost"

@@ -51,7 +51,7 @@ public class MomentEndpoint implements CustomEndpoint {
         return SpringdocRouteBuilder.route()
             .POST("moments/{name}/follow-ups", this::appendFollowUp,
                 builder -> builder.operationId("AppendMomentFollowUp")
-                    .description("Append a follow-up to an owned moment.")
+                    .description("Append a follow-up to a moment.")
                     .tag(tag)
                     .parameter(parameterBuilder().name("name").in(ParameterIn.PATH)
                         .required(true).implementation(String.class))
@@ -62,7 +62,7 @@ public class MomentEndpoint implements CustomEndpoint {
                         .description("Concurrent updates exhausted follow-up retries. Retry the request.")))
             .PATCH("moments/{name}/follow-ups/{followUpId}", this::updateFollowUp,
                 builder -> builder.operationId("UpdateMomentFollowUp")
-                    .description("Edit the content or publication time of an owned follow-up.")
+                    .description("Edit the content or publication time of a moment follow-up.")
                     .tag(tag)
                     .parameter(parameterBuilder().name("name").in(ParameterIn.PATH)
                         .required(true).implementation(String.class))
@@ -79,7 +79,7 @@ public class MomentEndpoint implements CustomEndpoint {
                         .description("Concurrent updates exhausted follow-up retries.")))
             .DELETE("moments/{name}/follow-ups/{followUpId}", this::deleteFollowUp,
                 builder -> builder.operationId("DeleteMomentFollowUp")
-                    .description("Delete a follow-up from an owned moment.")
+                    .description("Delete a follow-up from a moment.")
                     .tag(tag)
                     .parameter(parameterBuilder().name("name").in(ParameterIn.PATH)
                         .required(true).implementation(String.class))
@@ -178,7 +178,7 @@ public class MomentEndpoint implements CustomEndpoint {
             .flatMap(username -> request.bodyToMono(FollowUpRequest.class)
                 .switchIfEmpty(Mono.error(new ServerWebInputException("请输入后续内容")))
                 .flatMap(body -> followUpService.append(request.pathVariable("name"),
-                    body.content(), body.createdAt(), username, false)))
+                    body, MomentFollowUpService.FollowUpPolicy.forConsoleManager(username))))
             .flatMap(moment -> ServerResponse.ok().bodyValue(moment));
     }
 
@@ -188,7 +188,8 @@ public class MomentEndpoint implements CustomEndpoint {
             .flatMap(username -> request.bodyToMono(UpdateFollowUpRequest.class)
                 .switchIfEmpty(Mono.error(new ServerWebInputException("请提供后续内容或发布时间")))
                 .flatMap(body -> followUpService.update(request.pathVariable("name"),
-                    request.pathVariable("followUpId"), body, username, false)))
+                    request.pathVariable("followUpId"), body,
+                    MomentFollowUpService.FollowUpPolicy.forConsoleManager(username))))
             .flatMap(moment -> ServerResponse.ok().bodyValue(moment));
     }
 
@@ -196,7 +197,8 @@ public class MomentEndpoint implements CustomEndpoint {
         return getCurrentUser()
             .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.UNAUTHORIZED)))
             .flatMap(username -> followUpService.delete(request.pathVariable("name"),
-                request.pathVariable("followUpId"), username))
+                request.pathVariable("followUpId"),
+                MomentFollowUpService.FollowUpPolicy.forConsoleManager(username)))
             .flatMap(moment -> ServerResponse.ok().bodyValue(moment));
     }
 

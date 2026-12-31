@@ -44,6 +44,7 @@ class UcMomentEndpointTest {
         var later = new Moment.MomentFollowUp();
         later.setId("latest-follow-up");
         later.setContent("最新的后续不能被旧编辑器覆盖");
+        later.setHtml("<p>最新的后续 <a class=\"tag\" href=\"/moments?tag=%E5%90%8E%E7%BB%AD%E6%A0%87%E7%AD%BE\">后续标签</a></p>");
         original.getSpec().setFollowUps(java.util.List.of(later));
         when(service.getByUsername("moment-test", "alice")).thenReturn(Mono.just(original));
         when(service.updateBy(any())).thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
@@ -83,6 +84,7 @@ class UcMomentEndpointTest {
         assertThat(saved.getValue().getSpec().getApproved()).isFalse();
         assertThat(saved.getValue().getSpec().getEmotion()).isEqualTo(emotion);
         assertThat(saved.getValue().getSpec().getFollowUps()).containsExactly(later);
+        assertThat(saved.getValue().getSpec().getTags()).contains("后续标签");
     }
 
     @Test

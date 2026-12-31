@@ -59,6 +59,10 @@ data:
               label: 后续内容
               multiline: true
               required: true
+            html:
+              type: TEXT
+              format: HTML
+              label: 后续富文本内容
     documents:
       - htmlField: content.html
         rawField: content.raw

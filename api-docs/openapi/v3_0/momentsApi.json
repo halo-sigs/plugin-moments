@@ -188,7 +188,7 @@
     },
     "/apis/console.api.moment.halo.run/v1alpha1/moments/{name}/follow-ups" : {
       "post" : {
-        "description" : "Append a follow-up to an owned moment.",
+        "description" : "Append a follow-up to a moment.",
         "operationId" : "AppendMomentFollowUp",
         "parameters" : [ {
           "in" : "path",
@@ -228,7 +228,7 @@
     },
     "/apis/console.api.moment.halo.run/v1alpha1/moments/{name}/follow-ups/{followUpId}" : {
       "delete" : {
-        "description" : "Delete a follow-up from an owned moment.",
+        "description" : "Delete a follow-up from a moment.",
         "operationId" : "DeleteMomentFollowUp",
         "parameters" : [ {
           "in" : "path",
@@ -266,7 +266,7 @@
         "tags" : [ "console.api.moment.halo.run/v1alpha1/Moment" ]
       },
       "patch" : {
-        "description" : "Edit the content or publication time of an owned follow-up.",
+        "description" : "Edit the content or publication time of a moment follow-up.",
         "operationId" : "UpdateMomentFollowUp",
         "parameters" : [ {
           "in" : "path",
@@ -1010,14 +1010,19 @@
         }
       },
       "FollowUpRequest" : {
-        "required" : [ "content" ],
+        "description" : "Supply html or content (plain text) to append a follow-up.",
         "type" : "object",
         "properties" : {
           "content" : {
             "maxLength" : 1000,
             "minLength" : 1,
             "type" : "string",
-            "description" : "Plain-text follow-up"
+            "description" : "Plain-text follow-up when html is not provided"
+          },
+          "html" : {
+            "maxLength" : 65535,
+            "type" : "string",
+            "description" : "Rendered HTML content of this follow-up"
           },
           "createdAt" : {
             "type" : "string",
@@ -1245,13 +1250,16 @@
       "MomentFollowUp" : {
         "properties" : {
           "content" : {
-            "description" : "Plain-text follow-up",
-            "maxLength" : 1000,
+            "description" : "Plain-text representation of the follow-up",
             "type" : "string"
           },
           "createdAt" : {
             "description" : "Publication time of the follow-up",
             "format" : "date-time",
+            "type" : "string"
+          },
+          "html" : {
+            "description" : "Rendered HTML content of the follow-up",
             "type" : "string"
           },
           "id" : {
@@ -1488,12 +1496,17 @@
         }
       },
       "UpdateFollowUpRequest" : {
-        "description" : "Supply content, publication time or both. Omitted fields are preserved.",
+        "description" : "Supply html, content, publication time or a combination. Omitted fields are preserved.",
         "properties" : {
           "content" : {
-            "description" : "Plain-text follow-up",
+            "description" : "Plain-text follow-up when html is not provided",
             "maxLength" : 1000,
             "minLength" : 1,
+            "type" : "string"
+          },
+          "html" : {
+            "description" : "Rendered HTML content of this follow-up",
+            "maxLength" : 65535,
             "type" : "string"
           },
           "createdAt" : {

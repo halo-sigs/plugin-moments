@@ -174,6 +174,7 @@ class MomentMcpToolProviderTest {
         var second = new Moment.MomentFollowUp();
         second.setId("second");
         second.setContent("下期活动安排已公布。");
+        second.setHtml("<p>下期活动安排已公布。</p>");
         second.setCreatedAt(Instant.parse("2026-11-25T08:00:00Z"));
         moment.getSpec().setFollowUps(List.of(first, second));
 
@@ -182,11 +183,19 @@ class MomentMcpToolProviderTest {
         assertThat(payload.get("emotion")).isEqualTo(Map.of(
             "mood", "😊 开心", "location", "北京市", "weather", "晴 · 22°C",
             "weatherSource", "open-meteo"));
-        assertThat(payload.get("followUps")).isEqualTo(List.of(
-            Map.of("id", "first", "content", first.getContent(),
-                "createdAt", "2026-11-06T08:00:00Z"),
-            Map.of("id", "second", "content", second.getContent(),
-                "createdAt", "2026-11-25T08:00:00Z")));
+        var followUps = (List<?>) payload.get("followUps");
+        assertThat(followUps).hasSize(2);
+        var firstPayload = (Map<?, ?>) followUps.get(0);
+        assertThat(firstPayload.keySet()).isEqualTo(Set.of("id", "content", "html", "createdAt"));
+        assertThat(firstPayload.get("id")).isEqualTo("first");
+        assertThat(firstPayload.get("content")).isEqualTo(first.getContent());
+        assertThat(firstPayload.get("html")).isNull();
+        assertThat(firstPayload.get("createdAt")).isEqualTo("2026-11-06T08:00:00Z");
+        assertThat(followUps.get(1)).isEqualTo(Map.of(
+            "id", "second",
+            "content", second.getContent(),
+            "html", "<p>下期活动安排已公布。</p>",
+            "createdAt", "2026-11-25T08:00:00Z"));
     }
 
     @ParameterizedTest
@@ -360,7 +369,7 @@ class MomentMcpToolProviderTest {
         var followUps = propertySchema(schema, "followUps");
         assertThat(followUps.get("type")).isEqualTo("array");
         var followUp = (Map<?, ?>) followUps.get("items");
-        assertClosedObjectSchema(followUp, "id", "content", "createdAt");
+        assertClosedObjectSchema(followUp, "id", "content", "html", "createdAt");
         assertThat(propertySchema(followUp, "createdAt").get("format")).isEqualTo("date-time");
     }
 

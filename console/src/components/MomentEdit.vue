@@ -9,6 +9,7 @@ import TextEditorSkeleton, { type TextEditorMinHeight } from "@/components/TextE
 import { useMomentMedia } from "@/composables/use-moment-media";
 import { useConsoleTagQueryFetch } from "@/composables/use-tag";
 import { normalizeEmotion } from "@/utils/emotional-attachment";
+import { mergeMomentTagsOnMainEdit } from "@/utils/follow-up";
 import { consoleApiClient } from "@halo-dev/api-client";
 import {
   IconEye,
@@ -196,11 +197,12 @@ const handleSave = async (moment: Moment) => {
 };
 
 const handleUpdate = async () => {
+  const mergedTags = await resolveMergedTagsForUpdate();
   const jsonPatchInner: JsonPatchInner[] = [
     {
       op: "add",
       path: "/spec/tags",
-      value: formState.value.spec.tags || [],
+      value: mergedTags,
     },
     {
       op: "add",
@@ -243,16 +245,58 @@ const handleUpdate = async () => {
 };
 
 const parse = new DOMParser();
+const collectHtmlTags = (html: string | undefined, tags: Set<string>) => {
+  if (!html) {
+    return;
+  }
+  const document: Document = parse.parseFromString(html, "text/html");
+  const nodeList: NodeList = document.querySelectorAll("a.tag");
+  for (const tagNode of nodeList) {
+    const tagText = tagNode.textContent?.trim();
+    if (tagText) {
+      tags.add(tagText);
+    }
+  }
+};
+
+const collectFollowUpTags = (moment: Moment | undefined): Set<string> => {
+  const tags = new Set<string>();
+  const followUps = moment?.spec.followUps || [];
+  for (const followUp of followUps) {
+    collectHtmlTags(followUp.html, tags);
+  }
+  return tags;
+};
+
+const resolveMergedTagsForUpdate = async (): Promise<string[]> => {
+  let latestMoment = props.moment;
+  try {
+    const { data } = await momentsCoreApiClient.moment.getMoment({
+      name: formState.value.metadata.name,
+    });
+    latestMoment = data;
+  } catch (error) {
+    console.warn("Failed to fetch latest moment before merging tags", error);
+  }
+  const previousMainTags = new Set<string>();
+  collectHtmlTags(props.moment?.spec.content.raw, previousMainTags);
+  collectHtmlTags(props.moment?.spec.content.html, previousMainTags);
+  const nextMainTags = new Set<string>();
+  collectHtmlTags(formState.value.spec.content.raw, nextMainTags);
+  const followUpTags = collectFollowUpTags(latestMoment ?? formState.value);
+  return mergeMomentTagsOnMainEdit({
+    existingTags: latestMoment?.spec.tags ?? props.moment?.spec.tags,
+    previousMainTags,
+    nextMainTags,
+    followUpTags,
+  });
+};
+
 const queryEditorTags = function () {
   const tags: Set<string> = new Set();
-  const document: Document = parse.parseFromString(formState.value.spec.content.raw!, "text/html");
-  const nodeList: NodeList = document.querySelectorAll("a.tag");
-  if (nodeList) {
-    for (const tagNode of nodeList) {
-      if (tagNode.textContent) {
-        tags.add(tagNode.textContent);
-      }
-    }
+  collectHtmlTags(formState.value.spec.content.raw, tags);
+  for (const tag of collectFollowUpTags(props.moment ?? formState.value)) {
+    tags.add(tag);
   }
   formState.value.spec.tags = Array.from(tags);
 };

@@ -6,6 +6,7 @@ import static org.springdoc.core.fn.builders.parameter.Builder.parameterBuilder;
 import static org.springdoc.core.fn.builders.requestbody.Builder.requestBodyBuilder;
 
 import java.time.Instant;
+import java.util.LinkedHashSet;
 import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
@@ -224,7 +225,8 @@ public class UcMomentEndpoint implements CustomEndpoint {
                 .switchIfEmpty(Mono.error(new ServerWebInputException("请输入后续内容")))
                 .flatMap(body -> canSkipReview(user)
                     .flatMap(approved -> followUpService.append(request.pathVariable("name"),
-                        body.content(), body.createdAt(), user.getName(), !approved))))
+                        body,
+                        MomentFollowUpService.FollowUpPolicy.forOwner(user.getName(), !approved)))))
             .flatMap(moment -> ServerResponse.ok().bodyValue(moment));
     }
 
@@ -235,7 +237,8 @@ public class UcMomentEndpoint implements CustomEndpoint {
                 .switchIfEmpty(Mono.error(new ServerWebInputException("请提供后续内容或发布时间")))
                 .flatMap(body -> canSkipReview(user)
                     .flatMap(approved -> followUpService.update(request.pathVariable("name"),
-                        request.pathVariable("followUpId"), body, user.getName(), !approved))))
+                        request.pathVariable("followUpId"), body,
+                        MomentFollowUpService.FollowUpPolicy.forOwner(user.getName(), !approved)))))
             .flatMap(moment -> ServerResponse.ok().bodyValue(moment));
     }
 
@@ -248,7 +251,8 @@ public class UcMomentEndpoint implements CustomEndpoint {
         return getCurrentUser()
             .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.UNAUTHORIZED)))
             .flatMap(user -> followUpService.delete(request.pathVariable("name"),
-                request.pathVariable("followUpId"), user.getName()))
+                request.pathVariable("followUpId"),
+                MomentFollowUpService.FollowUpPolicy.forOwner(user.getName(), false)))
             .flatMap(moment -> ServerResponse.ok().bodyValue(moment));
     }
 
@@ -271,6 +275,15 @@ public class UcMomentEndpoint implements CustomEndpoint {
                         newSpec.setOwner(oldSpec.getOwner());
                         // Only the dedicated follow-up endpoints may change these records.
                         newSpec.setFollowUps(oldSpec.getFollowUps());
+                        var followUpTags = MomentFollowUpService.extractTagsFromFollowUps(
+                            oldSpec.getFollowUps());
+                        if (!followUpTags.isEmpty()) {
+                            var mergedTags = newSpec.getTags() == null
+                                ? new LinkedHashSet<String>()
+                                : new LinkedHashSet<>(newSpec.getTags());
+                            mergedTags.addAll(followUpTags);
+                            newSpec.setTags(mergedTags);
+                        }
                         if (newSpec.getReleaseTime() == null) {
                             newSpec.setReleaseTime(oldSpec.getReleaseTime());
                         }

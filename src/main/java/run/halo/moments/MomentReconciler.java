@@ -152,9 +152,16 @@ public class MomentReconciler implements Reconciler<Reconciler.Request> {
             return null;
         }
         for (var followUp : followUps) {
-            if (followUp != null && StringUtils.hasText(followUp.getContent())) {
+            if (followUp == null) {
+                continue;
+            }
+            if (StringUtils.hasText(followUp.getContent())) {
                 var normalized = followUp.getContent().trim().replaceAll("\\s+", " ");
                 return truncate(normalized);
+            }
+            var htmlText = extractHtmlText(followUp.getHtml());
+            if (StringUtils.hasText(htmlText)) {
+                return truncate(htmlText);
             }
         }
         return null;

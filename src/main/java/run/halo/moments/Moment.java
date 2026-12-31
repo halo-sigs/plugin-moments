@@ -68,8 +68,12 @@ public class Moment extends AbstractExtension {
         @Schema(requiredMode = REQUIRED, description = "Server-generated identifier")
         private String id;
 
-        @Schema(requiredMode = REQUIRED, description = "Plain-text follow-up", maxLength = 1000)
+        @Schema(requiredMode = REQUIRED,
+            description = "Plain-text representation of the follow-up")
         private String content;
+
+        @Schema(description = "Rendered HTML content of the follow-up")
+        private String html;
 
         @JsonFormat(shape = JsonFormat.Shape.STRING)
         @Schema(requiredMode = REQUIRED, description = "Publication time of the follow-up")

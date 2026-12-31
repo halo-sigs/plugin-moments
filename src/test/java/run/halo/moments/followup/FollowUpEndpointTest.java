@@ -122,11 +122,12 @@ class FollowUpEndpointTest {
     void ucApprovalRoleCanEditWithoutAnotherReview() {
         var service = mock(MomentFollowUpService.class);
         var patch = new UpdateFollowUpRequest("edited", null);
-        when(service.update("one", "target", patch, "alice", false))
+        var policy = MomentFollowUpService.FollowUpPolicy.forOwner("alice", false);
+        when(service.update("one", "target", patch, policy))
             .thenReturn(Mono.just(new Moment()));
         api(true, service, true, true).patch().uri("/moments/one/follow-ups/target")
             .bodyValue(patch).exchange().expectStatus().isOk();
-        verify(service).update("one", "target", patch, "alice", false);
+        verify(service).update("one", "target", patch, policy);
     }
 
     @ParameterizedTest
@@ -188,16 +189,96 @@ class FollowUpEndpointTest {
         verify(client, times(4)).update(any(Moment.class));
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void appendsHtmlFollowUpViaEndpoint(boolean uc) {
+        var client = mock(ReactiveExtensionClient.class);
+        var moment = new Moment();
+        var metadata = new Metadata();
+        metadata.setName("one");
+        moment.setMetadata(metadata);
+        moment.setSpec(new Moment.MomentSpec());
+        moment.getSpec().setOwner("alice");
+        moment.getSpec().setApproved(true);
+        moment.getSpec().setContent(new Moment.MomentContent());
+        moment.getSpec().getContent().setRaw("original");
+        when(client.fetch(Moment.class, "one")).thenReturn(Mono.just(moment));
+        when(client.update(any(Moment.class))).thenAnswer(i -> Mono.just(i.getArgument(0)));
+        var api = api(uc, new MomentFollowUpService(client), false, true);
+
+        api.post().uri("/moments/one/follow-ups")
+            .header("Content-Type", "application/json")
+            .bodyValue("""
+                {"html":"<p>后来<strong>放下了</strong></p>", "createdAt":"2025-01-01T00:00:00Z"}
+                """)
+            .exchange().expectStatus().isOk()
+            .expectBody()
+            .jsonPath("$.spec.followUps[0].html").isEqualTo("<p>后来<strong>放下了</strong></p>")
+            .jsonPath("$.spec.followUps[0].content").isEqualTo("后来放下了")
+            .jsonPath("$.spec.followUps[0].createdAt").isEqualTo("2025-01-01T00:00:00Z");
+    }
+
     @Test
     void ucApprovalRoleCanAppendWithoutAnotherReview() {
         var service = mock(MomentFollowUpService.class);
         var result = new Moment();
         result.setSpec(new Moment.MomentSpec());
-        when(service.append("one", "later", null, "alice", false)).thenReturn(Mono.just(result));
+        var request = new FollowUpRequest("later");
+        var policy = MomentFollowUpService.FollowUpPolicy.forOwner("alice", false);
+        when(service.append("one", request, policy)).thenReturn(Mono.just(result));
         api(true, service, true, true).post().uri("/moments/one/follow-ups")
-            .bodyValue(new FollowUpRequest("later"))
+            .bodyValue(request)
             .exchange().expectStatus().isOk();
-        verify(service).append("one", "later", null, "alice", false);
+        verify(service).append("one", request, policy);
+    }
+
+    @Test
+    void consoleEndpointAllowsManagingAnotherAuthorsFollowUpsWhileUcEnforcesOwnership() {
+        var client = mock(ReactiveExtensionClient.class);
+        var moment = new Moment();
+        var metadata = new Metadata();
+        metadata.setName("other-moment");
+        moment.setMetadata(metadata);
+        var spec = new Moment.MomentSpec();
+        spec.setOwner("bob");
+        spec.setApproved(true);
+        spec.setContent(new Moment.MomentContent());
+        spec.getContent().setRaw("bob's moment");
+        var existing = new Moment.MomentFollowUp();
+        existing.setId("fu-1");
+        existing.setContent("old");
+        existing.setCreatedAt(Instant.parse("2025-02-01T00:00:00Z"));
+        spec.setFollowUps(List.of(existing));
+        moment.setSpec(spec);
+        when(client.fetch(Moment.class, "other-moment")).thenReturn(Mono.just(moment));
+        when(client.update(any(Moment.class))).thenAnswer(i -> Mono.just(i.getArgument(0)));
+
+        var service = new MomentFollowUpService(client);
+        var ucApi = api(true, service, true, true);
+        ucApi.post().uri("/moments/other-moment/follow-ups")
+            .bodyValue(new FollowUpRequest("uc try"))
+            .exchange().expectStatus().isNotFound();
+        ucApi.patch().uri("/moments/other-moment/follow-ups/fu-1")
+            .bodyValue(new UpdateFollowUpRequest("uc edit", null))
+            .exchange().expectStatus().isNotFound();
+        ucApi.delete().uri("/moments/other-moment/follow-ups/fu-1")
+            .exchange().expectStatus().isNotFound();
+
+        var consoleApi = api(false, service, false, true);
+        consoleApi.post().uri("/moments/other-moment/follow-ups")
+            .bodyValue(new FollowUpRequest(null, "<p>console append</p>", null))
+            .exchange().expectStatus().isOk()
+            .expectBody()
+            .jsonPath("$.spec.followUps.length()").isEqualTo(2);
+        consoleApi.patch().uri("/moments/other-moment/follow-ups/fu-1")
+            .bodyValue(new UpdateFollowUpRequest(null, "<p>console edit</p>", null))
+            .exchange().expectStatus().isOk()
+            .expectBody()
+            .jsonPath("$.spec.followUps[0].content").isEqualTo("console edit");
+        consoleApi.delete().uri("/moments/other-moment/follow-ups/fu-1")
+            .exchange().expectStatus().isOk()
+            .expectBody()
+            .jsonPath("$.spec.followUps.length()").isEqualTo(1);
     }
 
     private WebTestClient api(boolean uc, MomentFollowUpService service,

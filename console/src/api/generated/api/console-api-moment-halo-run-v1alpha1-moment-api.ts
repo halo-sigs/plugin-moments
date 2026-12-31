@@ -38,9 +38,9 @@ import type { UpdateFollowUpRequest } from '../models';
 export const ConsoleApiMomentHaloRunV1alpha1MomentApiAxiosParamCreator = function (configuration?: Configuration) {
     return {
         /**
-         * Append a follow-up to an owned moment.
-         * @param {string} name
-         * @param {FollowUpRequest} followUpRequest
+         * Append a follow-up to a moment.
+         * @param {string} name 
+         * @param {FollowUpRequest} followUpRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -71,7 +71,7 @@ export const ConsoleApiMomentHaloRunV1alpha1MomentApiAxiosParamCreator = functio
             await setBearerAuthToObject(localVarHeaderParameter, configuration)
 
 
-
+    
             localVarHeaderParameter['Content-Type'] = 'application/json';
 
             setSearchParams(localVarUrlObj, localVarQueryParameter);
@@ -128,9 +128,9 @@ export const ConsoleApiMomentHaloRunV1alpha1MomentApiAxiosParamCreator = functio
             };
         },
         /**
-         * Delete a follow-up from an owned moment.
-         * @param {string} name
-         * @param {string} followUpId
+         * Delete a follow-up from a moment.
+         * @param {string} name 
+         * @param {string} followUpId 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -162,7 +162,7 @@ export const ConsoleApiMomentHaloRunV1alpha1MomentApiAxiosParamCreator = functio
             await setBearerAuthToObject(localVarHeaderParameter, configuration)
 
 
-
+    
             setSearchParams(localVarUrlObj, localVarQueryParameter);
             let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
             localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
@@ -357,10 +357,10 @@ export const ConsoleApiMomentHaloRunV1alpha1MomentApiAxiosParamCreator = functio
             };
         },
         /**
-         * Edit the content or publication time of an owned follow-up.
-         * @param {string} name
-         * @param {string} followUpId
-         * @param {UpdateFollowUpRequest} updateFollowUpRequest
+         * Edit the content or publication time of a moment follow-up.
+         * @param {string} name 
+         * @param {string} followUpId 
+         * @param {UpdateFollowUpRequest} updateFollowUpRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -394,7 +394,7 @@ export const ConsoleApiMomentHaloRunV1alpha1MomentApiAxiosParamCreator = functio
             await setBearerAuthToObject(localVarHeaderParameter, configuration)
 
 
-
+    
             localVarHeaderParameter['Content-Type'] = 'application/json';
 
             setSearchParams(localVarUrlObj, localVarQueryParameter);
@@ -418,9 +418,9 @@ export const ConsoleApiMomentHaloRunV1alpha1MomentApiFp = function(configuration
     const localVarAxiosParamCreator = ConsoleApiMomentHaloRunV1alpha1MomentApiAxiosParamCreator(configuration)
     return {
         /**
-         * Append a follow-up to an owned moment.
-         * @param {string} name
-         * @param {FollowUpRequest} followUpRequest
+         * Append a follow-up to a moment.
+         * @param {string} name 
+         * @param {FollowUpRequest} followUpRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -443,9 +443,9 @@ export const ConsoleApiMomentHaloRunV1alpha1MomentApiFp = function(configuration
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
         /**
-         * Delete a follow-up from an owned moment.
-         * @param {string} name
-         * @param {string} followUpId
+         * Delete a follow-up from a moment.
+         * @param {string} name 
+         * @param {string} followUpId 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -503,10 +503,10 @@ export const ConsoleApiMomentHaloRunV1alpha1MomentApiFp = function(configuration
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
         /**
-         * Edit the content or publication time of an owned follow-up.
-         * @param {string} name
-         * @param {string} followUpId
-         * @param {UpdateFollowUpRequest} updateFollowUpRequest
+         * Edit the content or publication time of a moment follow-up.
+         * @param {string} name 
+         * @param {string} followUpId 
+         * @param {UpdateFollowUpRequest} updateFollowUpRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -527,7 +527,7 @@ export const ConsoleApiMomentHaloRunV1alpha1MomentApiFactory = function (configu
     const localVarFp = ConsoleApiMomentHaloRunV1alpha1MomentApiFp(configuration)
     return {
         /**
-         * Append a follow-up to an owned moment.
+         * Append a follow-up to a moment.
          * @param {ConsoleApiMomentHaloRunV1alpha1MomentApiAppendMomentFollowUpRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -545,7 +545,7 @@ export const ConsoleApiMomentHaloRunV1alpha1MomentApiFactory = function (configu
             return localVarFp.createMoment(requestParameters.moment, options).then((request) => request(axios, basePath));
         },
         /**
-         * Delete a follow-up from an owned moment.
+         * Delete a follow-up from a moment.
          * @param {ConsoleApiMomentHaloRunV1alpha1MomentApiDeleteMomentFollowUpRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -581,7 +581,7 @@ export const ConsoleApiMomentHaloRunV1alpha1MomentApiFactory = function (configu
             return localVarFp.listTags(requestParameters.name, options).then((request) => request(axios, basePath));
         },
         /**
-         * Edit the content or publication time of an owned follow-up.
+         * Edit the content or publication time of a moment follow-up.
          * @param {ConsoleApiMomentHaloRunV1alpha1MomentApiUpdateMomentFollowUpRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -599,14 +599,14 @@ export const ConsoleApiMomentHaloRunV1alpha1MomentApiFactory = function (configu
  */
 export interface ConsoleApiMomentHaloRunV1alpha1MomentApiAppendMomentFollowUpRequest {
     /**
-     *
+     * 
      * @type {string}
      * @memberof ConsoleApiMomentHaloRunV1alpha1MomentApiAppendMomentFollowUp
      */
     readonly name: string
 
     /**
-     *
+     * 
      * @type {FollowUpRequest}
      * @memberof ConsoleApiMomentHaloRunV1alpha1MomentApiAppendMomentFollowUp
      */
@@ -634,14 +634,14 @@ export interface ConsoleApiMomentHaloRunV1alpha1MomentApiCreateMomentRequest {
  */
 export interface ConsoleApiMomentHaloRunV1alpha1MomentApiDeleteMomentFollowUpRequest {
     /**
-     *
+     * 
      * @type {string}
      * @memberof ConsoleApiMomentHaloRunV1alpha1MomentApiDeleteMomentFollowUp
      */
     readonly name: string
 
     /**
-     *
+     * 
      * @type {string}
      * @memberof ConsoleApiMomentHaloRunV1alpha1MomentApiDeleteMomentFollowUp
      */
@@ -774,21 +774,21 @@ export interface ConsoleApiMomentHaloRunV1alpha1MomentApiListTagsRequest {
  */
 export interface ConsoleApiMomentHaloRunV1alpha1MomentApiUpdateMomentFollowUpRequest {
     /**
-     *
+     * 
      * @type {string}
      * @memberof ConsoleApiMomentHaloRunV1alpha1MomentApiUpdateMomentFollowUp
      */
     readonly name: string
 
     /**
-     *
+     * 
      * @type {string}
      * @memberof ConsoleApiMomentHaloRunV1alpha1MomentApiUpdateMomentFollowUp
      */
     readonly followUpId: string
 
     /**
-     *
+     * 
      * @type {UpdateFollowUpRequest}
      * @memberof ConsoleApiMomentHaloRunV1alpha1MomentApiUpdateMomentFollowUp
      */
@@ -803,7 +803,7 @@ export interface ConsoleApiMomentHaloRunV1alpha1MomentApiUpdateMomentFollowUpReq
  */
 export class ConsoleApiMomentHaloRunV1alpha1MomentApi extends BaseAPI {
     /**
-     * Append a follow-up to an owned moment.
+     * Append a follow-up to a moment.
      * @param {ConsoleApiMomentHaloRunV1alpha1MomentApiAppendMomentFollowUpRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -825,7 +825,7 @@ export class ConsoleApiMomentHaloRunV1alpha1MomentApi extends BaseAPI {
     }
 
     /**
-     * Delete a follow-up from an owned moment.
+     * Delete a follow-up from a moment.
      * @param {ConsoleApiMomentHaloRunV1alpha1MomentApiDeleteMomentFollowUpRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -869,7 +869,7 @@ export class ConsoleApiMomentHaloRunV1alpha1MomentApi extends BaseAPI {
     }
 
     /**
-     * Edit the content or publication time of an owned follow-up.
+     * Edit the content or publication time of a moment follow-up.
      * @param {ConsoleApiMomentHaloRunV1alpha1MomentApiUpdateMomentFollowUpRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}

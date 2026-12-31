@@ -1,83 +1,113 @@
 <script setup lang="ts">
 import { momentsConsoleApiClient, momentsUcApiClient } from "@/api";
-import type { Moment, MomentFollowUp, UpdateFollowUpRequest } from "@/api/generated";
-import { Dialog, IconGitBranch, Toast, VButton, VSpace } from "@halo-dev/components";
+import type {
+  FollowUpRequest,
+  Moment,
+  MomentFollowUp,
+  UpdateFollowUpRequest,
+} from "@/api/generated";
+import ShikiDirective from "@/plugin-supports/shiki/directive";
+import { getFollowUpSummaryText, resolveFollowUpInitialHtml } from "@/utils/follow-up";
+import {
+  Dialog,
+  IconArrowDownLine,
+  IconArrowRight,
+  IconGitBranch,
+  Toast,
+  VButton,
+} from "@halo-dev/components";
 import { stores, utils } from "@halo-dev/ui-shared";
 import { useQueryClient } from "@tanstack/vue-query";
 import { isAxiosError } from "axios";
-import { computed, nextTick, ref, watch } from "vue";
-import ReleaseTimePicker from "./ReleaseTimePicker.vue";
+import { computed, inject, ref, shallowRef, watch } from "vue";
+import MingcuteAddLine from "~icons/mingcute/add-line";
+import MingcuteDelete2Line from "~icons/mingcute/delete-2-line";
+import MingcuteEdit2Line from "~icons/mingcute/edit-2-line";
+import FollowUpEditor, { type FollowUpEditorPayload } from "./FollowUpEditor.vue";
 
 const props = defineProps<{ moment: Moment; uc: boolean }>();
 const userStore = stores.currentUser();
 const queryClient = useQueryClient();
+const tagContext = inject<{ updateTagQuery?: (tag: string) => void } | null>("tag", null);
 
-const composerOpen = ref(false);
-const draftContent = ref("");
-const draftTime = ref<Date | null>(new Date());
-const saving = ref(false);
-const editing = ref<{
-  original: MomentFollowUp;
-  content: string;
-  time: Date | null;
-}>();
-const updating = ref(false);
-const deletingId = ref<string>();
-const busy = computed(() => saving.value || updating.value || !!deletingId.value);
-const textareaRef = ref<HTMLTextAreaElement | null>(null);
+const collapsed = shallowRef(false);
+const composerOpen = shallowRef(false);
+const saving = shallowRef(false);
+const editingId = shallowRef<string>();
+const updating = shallowRef(false);
+const deletingId = shallowRef<string>();
+const busy = computed(() => saving.value || updating.value || Boolean(deletingId.value));
 const followUps = ref<MomentFollowUp[]>(props.moment.spec.followUps || []);
+const hasFollowUps = computed(() => followUps.value.length > 0);
+const latestFollowUp = computed(() => followUps.value[followUps.value.length - 1]);
+const latestFollowUpPreview = computed(() => getFollowUpSummaryText(latestFollowUp.value));
+const latestFollowUpTime = computed(() => {
+  const createdAt = latestFollowUp.value?.createdAt;
+  if (!createdAt) {
+    return "";
+  }
+  return utils.date.format(createdAt, "YYYY-MM-DD HH:mm");
+});
 
-const isActiveOwner = computed(
-  () =>
-    !!userStore.currentUser &&
-    !props.moment.metadata.deletionTimestamp &&
-    userStore.currentUser.user.metadata.name === props.moment.spec.owner
-);
+const isActiveTarget = computed(() => {
+  if (!userStore.currentUser) {
+    return false;
+  }
+  if (props.moment.metadata.deletionTimestamp) {
+    return false;
+  }
+  if (!props.uc) {
+    return true;
+  }
+  return userStore.currentUser.user.metadata.name === props.moment.spec.owner;
+});
+
 const canEdit = computed(
   () =>
-    isActiveOwner.value &&
+    isActiveTarget.value &&
     utils.permission.has([props.uc ? "uc:plugin:moments:publish" : "plugin:moments:manage"])
 );
 const canAppend = computed(() => canEdit.value && followUps.value.length < 100);
 const canDelete = computed(
   () =>
-    isActiveOwner.value &&
+    isActiveTarget.value &&
     utils.permission.has([props.uc ? "uc:plugin:moments:delete" : "plugin:moments:manage"])
 );
 
-const trimmedDraft = computed(() => draftContent.value.trim());
-const canSubmit = computed(
-  () =>
-    canAppend.value &&
-    Boolean(trimmedDraft.value) &&
-    trimmedDraft.value.length <= 1000 &&
-    !busy.value
-);
+function canStartMutation(): boolean {
+  if (busy.value) {
+    return false;
+  }
+  return !editingId.value;
+}
 
 watch(
   () => props.moment,
   (moment, previous) => {
     followUps.value = moment.spec.followUps || [];
     if (moment.metadata.name !== previous.metadata.name) {
-      editing.value = undefined;
+      collapsed.value = false;
+      editingId.value = undefined;
       composerOpen.value = false;
-      draftContent.value = "";
-      draftTime.value = null;
-    } else if (
-      editing.value &&
-      !followUps.value.some((item) => item.id === editing.value?.original.id)
-    ) {
-      editing.value = undefined;
+      return;
+    }
+    if (editingId.value && !followUps.value.some((item) => item.id === editingId.value)) {
+      editingId.value = undefined;
       Toast.warning("这条后续已被删除");
     }
   }
 );
 
-async function openComposer() {
+function toggleCollapsed() {
+  collapsed.value = !collapsed.value;
+}
+
+function openComposer() {
+  if (!canAppend.value) {
+    return;
+  }
+  collapsed.value = false;
   composerOpen.value = true;
-  draftTime.value = new Date();
-  await nextTick();
-  textareaRef.value?.focus();
 }
 
 function closeComposer() {
@@ -85,15 +115,18 @@ function closeComposer() {
     return;
   }
   composerOpen.value = false;
-  draftContent.value = "";
-  draftTime.value = null;
+}
+
+function invalidateFollowUpQueries() {
+  queryClient.invalidateQueries({ queryKey: ["plugin:moments:list"] });
+  queryClient.invalidateQueries({ queryKey: ["plugin:moments:summary"] });
+  queryClient.invalidateQueries({ queryKey: ["plugin:moments:uc:summary"] });
+  queryClient.invalidateQueries({ queryKey: ["moments-tags"] });
 }
 
 function refreshAfterSave(moment: Moment) {
   followUps.value = moment.spec.followUps || [];
-  queryClient.invalidateQueries({ queryKey: ["plugin:moments:list"] });
-  queryClient.invalidateQueries({ queryKey: ["plugin:moments:summary"] });
-  queryClient.invalidateQueries({ queryKey: ["plugin:moments:uc:summary"] });
+  invalidateFollowUpQueries();
 }
 
 function refreshIfMissing(error: unknown) {
@@ -102,27 +135,35 @@ function refreshIfMissing(error: unknown) {
   }
 }
 
-async function submitFollowUp() {
-  if (!canSubmit.value) {
+async function submitFollowUp(payload: FollowUpEditorPayload) {
+  if (!canAppend.value || busy.value) {
+    return;
+  }
+  const followUpRequest: FollowUpRequest = {};
+  if (payload.html !== undefined) {
+    followUpRequest.html = payload.html;
+  }
+  if (payload.content !== undefined) {
+    followUpRequest.content = payload.content;
+  }
+  if (payload.createdAt !== undefined) {
+    followUpRequest.createdAt = payload.createdAt;
+  }
+  if (!followUpRequest.html && !followUpRequest.content) {
     return;
   }
   saving.value = true;
   try {
     const params = {
       name: props.moment.metadata.name,
-      followUpRequest: {
-        content: trimmedDraft.value,
-        createdAt: draftTime.value?.toISOString(),
-      },
+      followUpRequest,
     };
     const { data } = props.uc
       ? await momentsUcApiClient.moment.appendMyMomentFollowUp(params)
       : await momentsConsoleApiClient.moment.appendMomentFollowUp(params);
     if (props.moment.metadata.name === params.name) {
       refreshAfterSave(data);
-      draftContent.value = "";
       composerOpen.value = false;
-      draftTime.value = null;
     }
     Toast.success(data.spec.approved === false ? "后续已追加，等待审核" : "后续已追加");
   } catch (error) {
@@ -133,55 +174,44 @@ async function submitFollowUp() {
 }
 
 function editFollowUp(item: MomentFollowUp) {
-  if (!canEdit.value || !item.id || editing.value || busy.value) {
+  if (!canEdit.value || !item.id || !canStartMutation()) {
     return;
   }
-  editing.value = {
-    original: { ...item },
-    content: item.content,
-    time: new Date(item.createdAt),
-  };
+  collapsed.value = false;
+  editingId.value = item.id;
 }
 
 function cancelEdit() {
   if (!updating.value) {
-    editing.value = undefined;
+    editingId.value = undefined;
   }
 }
 
-const changes = computed<UpdateFollowUpRequest | undefined>(() => {
-  if (!editing.value || !canEdit.value) {
+async function saveEdit(followUpId: string, payload: FollowUpEditorPayload) {
+  if (!canEdit.value || busy.value || editingId.value !== followUpId) {
     return;
   }
-  const { original, content, time } = editing.value;
-  const trimmed = content.trim();
-  if (!trimmed || trimmed.length > 1000) {
-    return;
+  const updateFollowUpRequest: UpdateFollowUpRequest = {};
+  if (payload.html !== undefined) {
+    updateFollowUpRequest.html = payload.html;
   }
-  const patch: UpdateFollowUpRequest = {};
-  if (trimmed !== original.content) {
-    patch.content = trimmed;
+  if (payload.content !== undefined) {
+    updateFollowUpRequest.content = payload.content;
   }
-  if (time && time.getTime() !== Date.parse(original.createdAt)) {
-    if (!Number.isFinite(time.getTime()) || time.getTime() > Date.now()) {
-      return;
-    }
-    patch.createdAt = time.toISOString();
+  if (payload.createdAt !== undefined) {
+    updateFollowUpRequest.createdAt = payload.createdAt;
   }
-  // Clearing ReleaseTimePicker means using the current time when saving.
-  return !time || patch.createdAt || patch.content ? patch : undefined;
-});
-
-async function saveEdit() {
-  if (busy.value || !editing.value || !changes.value) {
+  const hasChange =
+    Boolean(updateFollowUpRequest.html) ||
+    Boolean(updateFollowUpRequest.content) ||
+    Boolean(updateFollowUpRequest.createdAt);
+  if (!hasChange) {
     return;
   }
   const params = {
     name: props.moment.metadata.name,
-    followUpId: editing.value.original.id,
-    updateFollowUpRequest: editing.value.time
-      ? changes.value
-      : { ...changes.value, createdAt: new Date().toISOString() },
+    followUpId,
+    updateFollowUpRequest,
   };
   updating.value = true;
   try {
@@ -190,7 +220,7 @@ async function saveEdit() {
       : await momentsConsoleApiClient.moment.updateMomentFollowUp(params);
     if (props.moment.metadata.name === params.name) {
       refreshAfterSave(data);
-      editing.value = undefined;
+      editingId.value = undefined;
     }
     Toast.success(data.spec.approved === false ? "后续已更新，等待审核" : "后续已更新");
   } catch (error) {
@@ -202,7 +232,7 @@ async function saveEdit() {
 }
 
 function confirmDeleteFollowUp(followUpId: string) {
-  if (!followUpId || !canDelete.value || busy.value || editing.value) {
+  if (!followUpId || !canDelete.value || !canStartMutation()) {
     return;
   }
   const name = props.moment.metadata.name;
@@ -212,7 +242,10 @@ function confirmDeleteFollowUp(followUpId: string) {
     confirmText: "删除后续",
     confirmType: "danger",
     onConfirm: async () => {
-      if (!canDelete.value || busy.value || editing.value || props.moment.metadata.name !== name) {
+      if (!canDelete.value || !canStartMutation()) {
+        return;
+      }
+      if (props.moment.metadata.name !== name) {
         return;
       }
       deletingId.value = followUpId;
@@ -224,7 +257,7 @@ function confirmDeleteFollowUp(followUpId: string) {
         if (props.moment.metadata.name === name) {
           followUps.value = data.spec.followUps || [];
         }
-        queryClient.invalidateQueries({ queryKey: ["plugin:moments:list"] });
+        invalidateFollowUpQueries();
         Toast.success("后续已删除");
       } catch (error) {
         refreshIfMissing(error);
@@ -236,161 +269,193 @@ function confirmDeleteFollowUp(followUpId: string) {
   });
 }
 
-function handleKeydown(event: KeyboardEvent) {
-  if (event.isComposing) {
+function handleContentClick(event: MouseEvent) {
+  const target = event.target;
+  if (!(target instanceof Element)) {
     return;
   }
-  if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
-    event.preventDefault();
-    submitFollowUp();
+  const tagLink = target.closest("a.tag");
+  if (!tagLink) {
     return;
   }
-  if (event.key === "Escape") {
-    event.preventDefault();
-    closeComposer();
+  event.preventDefault();
+  const tagName = tagLink.textContent?.trim();
+  if (tagName && tagContext?.updateTagQuery) {
+    tagContext.updateTagQuery(tagName);
   }
 }
+
+const vLazy = {
+  mounted: (el: HTMLElement) => {
+    el.querySelectorAll("iframe").forEach((iframe) => {
+      iframe.loading = "lazy";
+    });
+    el.querySelectorAll<HTMLImageElement>("img,image").forEach((img) => {
+      img.loading = "lazy";
+    });
+    el.querySelectorAll<HTMLMediaElement>("video,audio").forEach((media) => {
+      media.autoplay = false;
+      media.preload = "metadata";
+    });
+  },
+};
+
+defineOptions({
+  directives: {
+    shiki: ShikiDirective,
+  },
+});
 
 defineExpose({
   canAppend,
   composerOpen,
+  hasFollowUps,
   openComposer,
 });
 </script>
 
 <template>
   <section
-    v-if="followUps.length || (composerOpen && canAppend)"
+    v-if="hasFollowUps || (composerOpen && canAppend)"
     class=":uno: mt-3.5"
+    :class="hasFollowUps ? ':uno: pt-3 border-t border-border' : ''"
     aria-label="后续"
     @dblclick.stop
   >
-    <div v-if="followUps.length" class=":uno: pl-3.5 border-l-2 border-primary/35">
-      <h3
-        class=":uno: text-control-xs text-primary-strong font-medium m-0 mb-2.5 flex gap-1.5 items-center"
-      >
-        <IconGitBranch class=":uno: shrink-0 size-3.5" aria-hidden="true" />
-        后续（{{ followUps.length }}）
-      </h3>
-      <ol class=":uno: m-0 p-0 list-none space-y-3">
-        <li v-for="followUp in followUps" :key="followUp.id">
-          <div
-            v-if="editing && editing.original.id === followUp.id && canEdit"
-            class=":uno: p-3 border border-border rounded-base bg-surface-subtle"
+    <div v-if="hasFollowUps">
+      <div class=":uno: mb-2 flex gap-2 items-center justify-between">
+        <button
+          type="button"
+          class=":uno: text-control-xs text-foreground-secondary font-medium px-1.5 py-0.5 border-0 rounded-sm bg-transparent inline-flex gap-1.5 cursor-pointer transition-colors items-center hover:text-foreground -ml-1.5 hover:bg-surface-hover"
+          :aria-expanded="!collapsed"
+          @click="toggleCollapsed"
+        >
+          <IconArrowRight
+            v-if="collapsed"
+            class=":uno: text-foreground-muted shrink-0 size-3.5"
+            aria-hidden="true"
+          />
+          <IconArrowDownLine
+            v-else
+            class=":uno: text-foreground-muted shrink-0 size-3.5"
+            aria-hidden="true"
+          />
+          <IconGitBranch class=":uno: text-primary-strong shrink-0 size-3.5" aria-hidden="true" />
+          <span>后续</span>
+          <span
+            class=":uno: text-[11px] text-foreground-muted leading-none px-1.5 py-0.5 rounded-full bg-surface-muted tabular-nums"
           >
-            <div class=":uno: mb-2 flex flex-wrap gap-2 items-center justify-between">
-              <span class=":uno: text-control-sm text-foreground font-medium">编辑后续</span>
-              <ReleaseTimePicker v-model="editing.time" :disabled="updating" />
-            </div>
-            <textarea
-              v-model="editing.content"
-              aria-label="后续内容"
-              maxlength="1000"
-              rows="3"
-              :disabled="updating"
-              class=":uno: text-control-md text-foreground px-3 py-2 border border-input rounded-base bg-surface w-full block resize-y focus:outline-hidden focus:border-ring focus:ring-2 focus:ring-ring/25"
-              @keydown.esc.prevent="!$event.isComposing && cancelEdit()"
-              @keydown.ctrl.enter.prevent="!$event.isComposing && saveEdit()"
-              @keydown.meta.enter.prevent="!$event.isComposing && saveEdit()"
-            />
-            <div class=":uno: mt-2 flex flex-wrap gap-2 items-center justify-between">
-              <span class=":uno: text-control-xs text-foreground-muted tabular-nums">
-                {{ editing.content.length }}/1000
-              </span>
-              <VSpace spacing="xs">
-                <VButton size="xs" variant="ghost" :disabled="updating" @click="cancelEdit">
-                  取消
-                </VButton>
-                <VButton
-                  size="xs"
-                  color="primary"
-                  :disabled="!changes || busy"
-                  :loading="updating"
-                  @click="saveEdit"
-                >
-                  保存修改
-                </VButton>
-              </VSpace>
-            </div>
-          </div>
-          <template v-else>
-            <div class=":uno: flex flex-wrap gap-2 items-center">
+            {{ followUps.length }}
+          </span>
+        </button>
+
+        <VButton v-if="canAppend && !composerOpen" size="xs" variant="ghost" @click="openComposer">
+          <template #icon>
+            <MingcuteAddLine />
+          </template>
+          追加
+        </VButton>
+      </div>
+
+      <button
+        v-if="collapsed"
+        type="button"
+        class=":uno: text-control-xs text-foreground-muted px-3 py-2 text-left border-0 rounded-base bg-surface-subtle w-full block cursor-pointer truncate transition-colors hover:text-foreground-secondary hover:bg-surface-hover"
+        @click="collapsed = false"
+      >
+        {{ latestFollowUpTime ? `最新（${latestFollowUpTime}）：` : "最新："
+        }}{{ latestFollowUpPreview }}
+      </button>
+
+      <ol v-else class=":uno: m-0 p-0 list-none space-y-2">
+        <li v-for="followUp in followUps" :key="followUp.id">
+          <FollowUpEditor
+            v-if="editingId && editingId === followUp.id && canEdit"
+            :uc="uc"
+            mode="edit"
+            :initial-html="resolveFollowUpInitialHtml(followUp)"
+            :original-created-at="followUp.createdAt"
+            :submitting="updating"
+            :disabled="busy && !updating"
+            @submit="saveEdit(followUp.id, $event)"
+            @cancel="cancelEdit"
+          />
+          <div
+            v-else
+            class=":uno: moment-follow-up-item px-3 py-2.5 rounded-base bg-surface-subtle flex gap-2 transition-colors items-start justify-between"
+          >
+            <div class=":uno: flex-1 min-w-0">
+              <div
+                v-if="followUp.html"
+                v-lazy
+                v-shiki
+                class=":uno: halo-content halo-content-sm moment-preview-html overflow-x-auto"
+                @click="handleContentClick"
+                v-html="followUp.html"
+              ></div>
+              <p
+                v-else
+                class=":uno: text-control-md text-foreground leading-[1.75] m-0 whitespace-pre-wrap break-anywhere"
+              >
+                {{ followUp.content }}
+              </p>
               <time
-                class=":uno: text-control-xs text-foreground-muted tabular-nums"
+                class=":uno: text-control-xs text-foreground-muted mt-1.5 block tabular-nums"
                 :datetime="followUp.createdAt"
                 :title="utils.date.format(followUp.createdAt)"
               >
                 {{ utils.date.format(followUp.createdAt, "YYYY-MM-DD HH:mm") }}
               </time>
+            </div>
+
+            <div
+              v-if="(canEdit || canDelete) && followUp.id"
+              class=":uno: moment-follow-up-actions flex shrink-0 gap-0.5 items-center -mr-1 -mt-0.5"
+              :class="deletingId === followUp.id ? ':uno: moment-follow-up-actions--visible' : ''"
+            >
               <VButton
-                v-if="canEdit && followUp.id"
+                v-if="canEdit"
                 size="xs"
                 variant="ghost"
-                :disabled="busy || !!editing"
+                shape="circle"
+                label="编辑后续"
+                :disabled="busy || Boolean(editingId)"
                 @click="editFollowUp(followUp)"
               >
-                编辑
+                <template #icon>
+                  <MingcuteEdit2Line />
+                </template>
               </VButton>
               <VButton
-                v-if="canDelete && followUp.id"
+                v-if="canDelete"
                 size="xs"
                 variant="ghost"
                 color="danger"
-                :disabled="busy || !!editing"
+                shape="circle"
+                label="删除后续"
+                :disabled="busy || Boolean(editingId)"
                 :loading="deletingId === followUp.id"
                 @click="confirmDeleteFollowUp(followUp.id)"
               >
-                删除
+                <template #icon>
+                  <MingcuteDelete2Line />
+                </template>
               </VButton>
             </div>
-            <p
-              class=":uno: text-control-md text-foreground-secondary leading-[1.75] mb-0 mt-1 whitespace-pre-wrap break-anywhere"
-            >
-              {{ followUp.content }}
-            </p>
-          </template>
+          </div>
         </li>
       </ol>
     </div>
 
-    <div
-      v-if="composerOpen && canAppend"
-      class=":uno: mt-2.5 p-3 border border-border rounded-base bg-surface-subtle"
-    >
-      <div class=":uno: mb-2 flex flex-wrap gap-2 items-center justify-between">
-        <span class=":uno: text-control-sm text-foreground font-medium">追加后续</span>
-        <ReleaseTimePicker v-model="draftTime" :disabled="saving" />
-      </div>
-      <textarea
-        ref="textareaRef"
-        v-model="draftContent"
-        aria-label="后续内容"
-        :disabled="saving"
-        maxlength="1000"
-        rows="3"
-        placeholder="补充这条瞬间的最新进展或说明…（⌘/Ctrl + Enter 提交）"
-        class=":uno: text-control-md text-foreground px-3 py-2 border border-input rounded-base bg-surface w-full block resize-y placeholder:text-foreground-muted focus:outline-hidden focus:border-ring focus:ring-2 focus:ring-ring/25"
-        @keydown="handleKeydown"
+    <div v-if="composerOpen && canAppend" :class="hasFollowUps ? ':uno: mt-2.5' : ''">
+      <FollowUpEditor
+        :uc="uc"
+        mode="append"
+        :submitting="saving"
+        :disabled="busy && !saving"
+        @submit="submitFollowUp"
+        @cancel="closeComposer"
       />
-      <div class=":uno: mt-2 flex flex-wrap gap-2 items-center justify-between">
-        <span class=":uno: text-control-xs text-foreground-muted tabular-nums">
-          保留原内容并记录追加时间 · {{ draftContent.length }}/1000
-        </span>
-        <VSpace spacing="xs">
-          <VButton size="xs" variant="ghost" :disabled="saving" @click="closeComposer">
-            取消
-          </VButton>
-          <VButton
-            size="xs"
-            color="primary"
-            :disabled="!canSubmit"
-            :loading="saving"
-            @click="submitFollowUp"
-          >
-            追加后续
-          </VButton>
-        </VSpace>
-      </div>
     </div>
   </section>
 </template>
