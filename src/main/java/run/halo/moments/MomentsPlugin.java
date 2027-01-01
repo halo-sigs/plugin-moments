@@ -41,6 +41,8 @@ public class MomentsPlugin extends BasePlugin {
                 .indexFunc(moment -> moment.getSpec().getOwner()));
             indexSpecs.add(IndexSpecs.<Moment, Instant>single("spec.releaseTime", Instant.class)
                 .indexFunc(moment -> moment.getSpec().getReleaseTime()));
+            indexSpecs.add(IndexSpecs.<Moment, Boolean>single("spec.pinned", Boolean.class)
+                .indexFunc(moment -> Boolean.TRUE.equals(moment.getSpec().getPinned())));
             indexSpecs.add(IndexSpecs.<Moment, String>single("spec.visible", String.class)
                 .indexFunc(moment -> {
                     var visible = moment.getSpec().getVisible();

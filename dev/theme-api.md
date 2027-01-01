@@ -23,6 +23,8 @@
 | `moments` | `UrlContextListResult<MomentVo>` | 当前页瞬间分页结果 |
 | `tags` | `List<MomentTagVo>` | 所有标签列表 |
 
+列表路由始终优先显示置顶瞬间，组内按发布时间倒序排列。主题可用 `th:if="${moment.spec.pinned}"` 显示置顶标识。Finder 默认采用相同顺序，使用 `momentFinder.list({...})` 时可通过 `sort` 自定义排序。
+
 `tags` 示例：
 
 ```html

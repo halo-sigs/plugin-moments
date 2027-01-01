@@ -5,10 +5,16 @@ import org.springframework.data.domain.Sort;
 import org.springframework.lang.NonNull;
 import org.springframework.util.Assert;
 import org.springframework.util.CollectionUtils;
+import run.halo.app.extension.ExtensionUtil;
 import java.util.List;
 
 @UtilityClass
 public class SortUtils {
+    public static final Sort BY_RELEASE_TIME = Sort.by("spec.releaseTime").descending()
+        .and(ExtensionUtil.defaultSort());
+    public static final Sort DEFAULT_MOMENT_SORT = Sort.by("spec.pinned").descending()
+        .and(BY_RELEASE_TIME);
+
     static final String delimiter = ",";
 
     /**

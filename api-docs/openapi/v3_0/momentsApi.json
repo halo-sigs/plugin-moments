@@ -1368,6 +1368,11 @@
             "type" : "string",
             "description" : "Owner of the moment"
           },
+          "pinned" : {
+            "type" : "boolean",
+            "default" : false,
+            "description" : "Pin this moment to the top of the list"
+          },
           "releaseTime" : {
             "type" : "string",
             "description" : "Release timestamp. This field can be customized by owner",
