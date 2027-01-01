@@ -37,6 +37,8 @@ https://raw.githubusercontent.com/halo-sigs/plugin-moments/refs/heads/main/api-d
 
 **返回值类型**：`ListResult<MomentVo>`
 
+未指定 `sort` 时，先列出置顶瞬间，置顶和未置顶的瞬间各自按发布时间倒序排列，再分页。`spec.pinned` 为 `true` 表示置顶，旧数据缺少该字段时视为未置顶。
+
 每条记录的心情与天气位于 `items[i].spec.emotion`，字段结构见[心情与天气字段](#心情与天气字段)。
 
 ### 查询瞬间详情

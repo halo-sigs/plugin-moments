@@ -66,6 +66,12 @@ export interface MomentSpec {
      */
     'owner': string;
     /**
+     * Pin this moment to the top of the list
+     * @type {boolean}
+     * @memberof MomentSpec
+     */
+    'pinned'?: boolean;
+    /**
      * Release timestamp. This field can be customized by owner
      * @type {string}
      * @memberof MomentSpec

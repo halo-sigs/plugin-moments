@@ -31,6 +31,30 @@ import run.halo.moments.service.RoleService;
 
 class UcMomentEndpointTest {
 
+    @Test
+    void cannotPinAMomentOnCreationEvenWithAutomaticApproval() {
+        var service = mock(MomentService.class);
+        when(service.create(any())).thenAnswer(invocation -> Mono.just(invocation.getArgument(0)));
+        var roles = mock(RoleService.class);
+        when(roles.joint(any(), any())).thenReturn(Mono.just(true));
+        var endpoint = new UcMomentEndpoint(service, roles, mock(MomentFollowUpService.class));
+        var client = WebTestClient.bindToRouterFunction(endpoint.endpoint())
+            .webFilter((exchange, chain) -> chain.filter(exchange).contextWrite(
+                ReactiveSecurityContextHolder.withAuthentication(
+                    new UsernamePasswordAuthenticationToken("alice", ""))))
+            .build();
+
+        client.post().uri("/moments")
+            .header("Content-Type", "application/json")
+            .bodyValue("""
+                {"apiVersion":"moment.halo.run/v1alpha1","kind":"Moment",
+                 "metadata":{"name":"moment-test"},
+                 "spec":{"content":{"raw":"new"},"owner":"alice","pinned":true}}
+                """)
+            .exchange().expectStatus().isOk()
+            .expectBody().jsonPath("$.spec.pinned").isEqualTo(false);
+    }
+
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = "2026-08-01T00:00:00Z")
@@ -41,6 +65,7 @@ class UcMomentEndpointTest {
         original.getSpec().setOwner("alice");
         var latestReleaseTime = Instant.parse("2026-09-01T00:00:00Z");
         original.getSpec().setReleaseTime(latestReleaseTime);
+        original.getSpec().setPinned(true);
         var later = new Moment.MomentFollowUp();
         later.setId("latest-follow-up");
         later.setContent("最新的后续不能被旧编辑器覆盖");
@@ -63,6 +88,7 @@ class UcMomentEndpointTest {
         update.getSpec().setContent(new Moment.MomentContent());
         update.getSpec().setOwner("other-user");
         update.getSpec().setApproved(true);
+        update.getSpec().setPinned(false);
         update.getSpec().setReleaseTime(releaseTime == null ? null : Instant.parse(releaseTime));
         var emotion = new Moment.MomentEmotion();
         emotion.setMood("😌 平静");
@@ -81,6 +107,7 @@ class UcMomentEndpointTest {
             .isEqualTo(releaseTime == null ? latestReleaseTime : Instant.parse(releaseTime));
         assertThat(saved.getValue().getSpec().getOwner()).isEqualTo("alice");
         assertThat(saved.getValue().getSpec().getApproved()).isFalse();
+        assertThat(saved.getValue().getSpec().getPinned()).isTrue();
         assertThat(saved.getValue().getSpec().getEmotion()).isEqualTo(emotion);
         assertThat(saved.getValue().getSpec().getFollowUps()).containsExactly(later);
     }

@@ -50,6 +50,7 @@ const moreMenuOpen = shallowRef(false);
 const owner = computed(() => props.listedMoment?.owner);
 const momentName = computed(() => props.listedMoment.moment.metadata.name);
 const isPrivate = computed(() => props.listedMoment.moment.spec.visible === "PRIVATE");
+const isPinned = computed(() => props.listedMoment.moment.spec.pinned === true);
 const isPending = computed(() => !props.listedMoment.moment.spec.approved);
 const canPublish = computed(() => utils.permission.has(["uc:plugin:moments:publish"]));
 const canDelete = computed(() => utils.permission.has(["uc:plugin:moments:delete"]));
@@ -123,6 +124,7 @@ const onUpdated = () => {
             <span class=":uno: text-control-md text-foreground font-semibold truncate">
               {{ owner?.displayName }}
             </span>
+            <VTag v-if="isPinned" size="sm" color="primary" variant="soft">置顶</VTag>
             <VTag v-if="editing" size="sm" color="primary" variant="soft">编辑中</VTag>
           </div>
           <div

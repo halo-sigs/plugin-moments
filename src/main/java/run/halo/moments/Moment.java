@@ -39,6 +39,9 @@ public class Moment extends AbstractExtension {
         @Schema(description = "Release timestamp. This field can be customized by owner")
         private Instant releaseTime;
 
+        @Schema(description = "Pin this moment to the top of the list", defaultValue = "false")
+        private Boolean pinned;
+
         @Schema(description = "Visible indicates when to show publicly. Default is public",
             defaultValue = "PUBLIC")
         private MomentVisible visible;

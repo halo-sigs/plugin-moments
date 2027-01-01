@@ -15,7 +15,6 @@ import java.time.Instant;
 
 import org.apache.commons.lang3.StringUtils;
 import org.springdoc.core.fn.builders.operation.Builder;
-import org.springframework.data.domain.Sort;
 import org.springframework.lang.Nullable;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.server.ServerWebExchange;
@@ -29,6 +28,7 @@ import run.halo.app.extension.router.IListRequest;
 import run.halo.app.extension.router.SortableRequest;
 import run.halo.app.extension.index.query.Condition;
 import run.halo.app.extension.router.selector.FieldSelector;
+import run.halo.moments.util.SortUtils;
 
 /**
  * A query object for {@link Moment} list.
@@ -140,11 +140,9 @@ public class MomentQuery extends SortableRequest {
     }
 
     public PageRequest toPageRequest() {
-        var sort = getSort();
         var sortParams = queryParams.get("sort");
-        if (sort.isUnsorted() || sortParams == null || sortParams.isEmpty()) {
-            sort = Sort.by("spec.releaseTime").descending();
-        }
+        var sort = sortParams == null || sortParams.stream().allMatch(StringUtils::isBlank)
+            ? SortUtils.DEFAULT_MOMENT_SORT : getSort();
         return PageRequestImpl.of(getPage(), getSize(), sort);
     }
 

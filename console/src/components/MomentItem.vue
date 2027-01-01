@@ -54,10 +54,12 @@ const moreMenuOpen = shallowRef(false);
 const commentsExpanded = ref(false);
 const approving = ref(false);
 const togglingVisible = ref(false);
+const togglingPinned = ref(false);
 
 const owner = computed(() => props.listedMoment?.owner);
 const momentName = computed(() => props.listedMoment.moment.metadata.name);
 const isPrivate = computed(() => props.listedMoment.moment.spec.visible === "PRIVATE");
+const isPinned = computed(() => props.listedMoment.moment.spec.pinned === true);
 const isPending = computed(() => props.listedMoment.moment.spec.approved === false);
 const commentSubjectRefKey = computed(() => `moment.halo.run/Moment/${momentName.value}`);
 const canManage = computed(() => utils.permission.has(["plugin:moments:manage"]));
@@ -144,6 +146,26 @@ const handleToggleVisible = async () => {
   }
 };
 
+const handleTogglePinned = async () => {
+  if (togglingPinned.value) {
+    return;
+  }
+  togglingPinned.value = true;
+  const pinned = !isPinned.value;
+  try {
+    await momentsCoreApiClient.moment.patchMoment({
+      name: momentName.value,
+      jsonPatchInner: [{ op: "add", path: "/spec/pinned", value: pinned }],
+    });
+    Toast.success(pinned ? "已置顶该瞬间" : "已取消置顶");
+    await queryClient.invalidateQueries({ queryKey: ["plugin:moments:list"] });
+  } catch (error) {
+    console.error("Failed to update moment pin", error);
+  } finally {
+    togglingPinned.value = false;
+  }
+};
+
 const handleCopyLink = async () => {
   const permalink = props.listedMoment.moment.status?.permalink || `/moments/${momentName.value}`;
   const fullUrl = new URL(permalink, window.location.origin).toString();
@@ -194,6 +216,7 @@ const handleExpandCommentsDrawer = () => {
               <span class=":uno: text-control-md text-foreground font-semibold truncate">
                 {{ owner?.displayName }}
               </span>
+              <VTag v-if="isPinned" size="sm" color="primary" variant="soft">置顶</VTag>
               <VTag v-if="editing" size="sm" color="primary" variant="soft">编辑中</VTag>
             </div>
             <div
@@ -274,6 +297,9 @@ const handleExpandCommentsDrawer = () => {
               <template #popper>
                 <VDropdownItem v-if="isPending" @click="handleApproved">审核通过</VDropdownItem>
                 <VDropdownItem @click="editing = true">编辑</VDropdownItem>
+                <VDropdownItem @click="handleTogglePinned">
+                  {{ isPinned ? "取消置顶" : "置顶瞬间" }}
+                </VDropdownItem>
                 <VDropdownItem @click="handleToggleVisible">
                   {{ isPrivate ? "设为公开可见" : "设为私有访问" }}
                 </VDropdownItem>

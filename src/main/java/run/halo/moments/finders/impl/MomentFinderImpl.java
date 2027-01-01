@@ -4,6 +4,8 @@ import static run.halo.app.extension.index.query.Queries.all;
 import static run.halo.app.extension.index.query.Queries.and;
 import static run.halo.app.extension.index.query.Queries.empty;
 import static run.halo.app.extension.index.query.Queries.equal;
+import static run.halo.moments.util.SortUtils.BY_RELEASE_TIME;
+import static run.halo.moments.util.SortUtils.DEFAULT_MOMENT_SORT;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -13,11 +15,9 @@ import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.data.domain.Sort;
 import org.springframework.web.util.UriUtils;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
-import run.halo.app.extension.ExtensionUtil;
 import run.halo.app.extension.ListOptions;
 import run.halo.app.extension.ListResult;
 import run.halo.app.extension.PageRequest;
@@ -59,7 +59,7 @@ public class MomentFinderImpl implements MomentFinder {
     public Flux<MomentVo> listAll() {
         return momentPredicateResolver.getListOptions()
             .flatMapMany(listOptions -> presentationClient.listAll(
-                    Moment.class, listOptions, defaultSort())
+                    Moment.class, listOptions, DEFAULT_MOMENT_SORT)
                 .concatMap(momentPublicQueryService::getMomentVo));
     }
 
@@ -67,7 +67,8 @@ public class MomentFinderImpl implements MomentFinder {
     public Mono<ListResult<MomentVo>> list(Integer page, Integer size) {
         var listOptions = ListOptions.builder()
             .build();
-        var pageRequest = PageRequestImpl.of(pageNullSafe(page), sizeNullSafe(size), defaultSort());
+        var pageRequest =
+            PageRequestImpl.of(pageNullSafe(page), sizeNullSafe(size), DEFAULT_MOMENT_SORT);
         return momentPublicQueryService.list(listOptions, pageRequest);
     }
 
@@ -77,11 +78,6 @@ public class MomentFinderImpl implements MomentFinder {
             .map(map -> JsonUtils.mapToObject(map, MomentQuery.class))
             .orElseGet(MomentQuery::new);
         return momentPublicQueryService.list(query.toListOptions(), query.toPageRequest());
-    }
-
-    static Sort defaultSort() {
-        return Sort.by("spec.releaseTime").descending()
-            .and(ExtensionUtil.defaultSort());
     }
 
     @Override
@@ -95,7 +91,7 @@ public class MomentFinderImpl implements MomentFinder {
                 return options;
             })
             .flatMapMany(listOptions -> presentationClient.listAll(
-                    Moment.class, listOptions, defaultSort())
+                    Moment.class, listOptions, DEFAULT_MOMENT_SORT)
                 .concatMap(momentPublicQueryService::getMomentVo));
     }
 
@@ -118,7 +114,7 @@ public class MomentFinderImpl implements MomentFinder {
                 );
                 return options;
             })
-            .flatMapMany(listOptions -> client.listAll(Moment.class, listOptions, defaultSort())
+            .flatMapMany(listOptions -> client.listAll(Moment.class, listOptions, BY_RELEASE_TIME)
                 .flatMapIterable(moment -> {
                     var tags = moment.getSpec().getTags();
                     if (tags == null) {
@@ -157,7 +153,7 @@ public class MomentFinderImpl implements MomentFinder {
         }
         listOptions.setFieldSelector(FieldSelector.of(query));
         var pageRequest =
-            PageRequestImpl.of(pageNullSafe(pageNum), sizeNullSafe(pageSize), defaultSort());
+            PageRequestImpl.of(pageNullSafe(pageNum), sizeNullSafe(pageSize), DEFAULT_MOMENT_SORT);
         return momentPublicQueryService.list(listOptions, pageRequest);
     }
 
@@ -189,8 +185,9 @@ public class MomentFinderImpl implements MomentFinder {
         }
 
         public PageRequest toPageRequest() {
-            return PageRequestImpl.of(pageNullSafe(getPage()),
-                sizeNullSafe(getSize()), SortUtils.resolve(sort).and(defaultSort()));
+            var requested = SortUtils.resolve(sort);
+            return PageRequestImpl.of(pageNullSafe(getPage()), sizeNullSafe(getSize()),
+                requested.isUnsorted() ? DEFAULT_MOMENT_SORT : requested.and(BY_RELEASE_TIME));
         }
     }
 }

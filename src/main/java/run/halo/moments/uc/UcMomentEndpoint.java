@@ -216,6 +216,7 @@ public class UcMomentEndpoint implements CustomEndpoint {
                 return request.bodyToMono(Moment.class)
                     .doOnNext(newMoment -> {
                         Moment.MomentSpec newSpec = newMoment.getSpec();
+                        newSpec.setPinned(oldSpec.getPinned());
                         newSpec.setOwner(oldSpec.getOwner());
                         // Reflections can only be appended through their dedicated endpoint.
                         newSpec.setFollowUps(oldSpec.getFollowUps());
@@ -251,6 +252,7 @@ public class UcMomentEndpoint implements CustomEndpoint {
             .flatMap(user -> request.bodyToMono(Moment.class)
                 .flatMap(post -> {
                     post.getSpec().setApproved(false);
+                    post.getSpec().setPinned(false);
                     post.getSpec().setOwner(user.getName());
                     var roles = AuthorityUtils.authoritiesToRoles(user.getAuthorities());
                     return roleService.joint(roles,

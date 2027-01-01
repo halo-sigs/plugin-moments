@@ -54,6 +54,7 @@
                 />
                 <span th:text="${moment.owner.displayName}">用户名</span>
               </span>
+              <strong th:if="${moment.spec.pinned}" th:text="#{moments.pinned}">置顶</strong>
               <a th:href="@{/moments/{name}(name=${moment.metadata.name})}">
                 <time
                   th:if="${moment.spec.releaseTime != null}"
