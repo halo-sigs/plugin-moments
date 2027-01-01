@@ -188,7 +188,7 @@
     },
     "/apis/console.api.moment.halo.run/v1alpha1/moments/{name}/follow-ups" : {
       "post" : {
-        "description" : "Append a follow-up to an owned moment.",
+        "description" : "Append a follow-up to a moment.",
         "operationId" : "AppendMomentFollowUp",
         "parameters" : [ {
           "in" : "path",
@@ -221,6 +221,97 @@
           },
           "409" : {
             "description" : "Concurrent updates exhausted follow-up retries. Retry the request."
+          }
+        },
+        "tags" : [ "console.api.moment.halo.run/v1alpha1/Moment" ]
+      }
+    },
+    "/apis/console.api.moment.halo.run/v1alpha1/moments/{name}/follow-ups/{followUpId}" : {
+      "delete" : {
+        "description" : "Delete a follow-up from a moment.",
+        "operationId" : "DeleteMomentFollowUp",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "name",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "followUpId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Moment"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "404" : {
+            "description" : "Moment or follow-up not found."
+          },
+          "409" : {
+            "description" : "Concurrent updates exhausted follow-up retries."
+          }
+        },
+        "tags" : [ "console.api.moment.halo.run/v1alpha1/Moment" ]
+      },
+      "patch" : {
+        "description" : "Edit the content or publication time of a moment follow-up.",
+        "operationId" : "UpdateMomentFollowUp",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "name",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "followUpId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "*/*" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateFollowUpRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Moment"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "description" : "Invalid content or publication time."
+          },
+          "404" : {
+            "description" : "Moment or follow-up not found."
+          },
+          "409" : {
+            "description" : "Concurrent updates exhausted follow-up retries."
           }
         },
         "tags" : [ "console.api.moment.halo.run/v1alpha1/Moment" ]
@@ -739,6 +830,97 @@
         "tags" : [ "uc.api.moment.halo.run/v1alpha1/moment" ]
       }
     },
+    "/apis/uc.api.moment.halo.run/v1alpha1/moments/{name}/follow-ups/{followUpId}" : {
+      "delete" : {
+        "description" : "Delete a follow-up from an owned moment.",
+        "operationId" : "DeleteMyMomentFollowUp",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "name",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "followUpId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Moment"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "404" : {
+            "description" : "Moment or follow-up not found."
+          },
+          "409" : {
+            "description" : "Concurrent updates exhausted follow-up retries."
+          }
+        },
+        "tags" : [ "uc.api.moment.halo.run/v1alpha1/moment" ]
+      },
+      "patch" : {
+        "description" : "Edit the content or publication time of an owned follow-up.",
+        "operationId" : "UpdateMyMomentFollowUp",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "name",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "followUpId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "*/*" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateFollowUpRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Moment"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "description" : "Invalid content or publication time."
+          },
+          "404" : {
+            "description" : "Moment or follow-up not found."
+          },
+          "409" : {
+            "description" : "Concurrent updates exhausted follow-up retries."
+          }
+        },
+        "tags" : [ "uc.api.moment.halo.run/v1alpha1/moment" ]
+      }
+    },
     "/apis/uc.api.moment.halo.run/v1alpha1/tags" : {
       "get" : {
         "description" : "List all moment tags.",
@@ -828,14 +1010,24 @@
         }
       },
       "FollowUpRequest" : {
-        "required" : [ "content" ],
+        "description" : "Supply html or content (plain text) to append a follow-up.",
         "type" : "object",
         "properties" : {
           "content" : {
             "maxLength" : 1000,
             "minLength" : 1,
             "type" : "string",
-            "description" : "Plain-text follow-up"
+            "description" : "Plain-text follow-up when html is not provided"
+          },
+          "html" : {
+            "maxLength" : 65535,
+            "type" : "string",
+            "description" : "Rendered HTML content of this follow-up"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "Publication time of this follow-up, no later than now"
           }
         }
       },
@@ -1056,24 +1248,27 @@
         "description" : "Optional mood, weather and location captured with the moment"
       },
       "MomentFollowUp" : {
-        "required" : [ "content", "createdAt", "id" ],
-        "type" : "object",
         "properties" : {
           "content" : {
-            "maxLength" : 1000,
-            "type" : "string",
-            "description" : "Plain-text follow-up"
+            "description" : "Plain-text representation of the follow-up",
+            "type" : "string"
           },
           "createdAt" : {
-            "type" : "string",
-            "description" : "Server-recorded time of the follow-up",
-            "format" : "date-time"
+            "description" : "Publication time of the follow-up",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "html" : {
+            "description" : "Rendered HTML content of the follow-up",
+            "type" : "string"
           },
           "id" : {
-            "type" : "string",
-            "description" : "Server-generated identifier"
+            "description" : "Server-generated identifier",
+            "type" : "string"
           }
-        }
+        },
+        "required" : [ "content", "createdAt", "id" ],
+        "type" : "object"
       },
       "MomentList" : {
         "required" : [ "first", "hasNext", "hasPrevious", "items", "last", "page", "size", "total", "totalPages" ],
@@ -1299,6 +1494,28 @@
             "description" : "Value can be any JSON value"
           }
         }
+      },
+      "UpdateFollowUpRequest" : {
+        "description" : "Supply html, content, publication time or a combination. Omitted fields are preserved.",
+        "properties" : {
+          "content" : {
+            "description" : "Plain-text follow-up when html is not provided",
+            "maxLength" : 1000,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "html" : {
+            "description" : "Rendered HTML content of this follow-up",
+            "maxLength" : 65535,
+            "type" : "string"
+          },
+          "createdAt" : {
+            "description" : "Publication time of this follow-up, no later than now",
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
       }
     },
     "securitySchemes" : {

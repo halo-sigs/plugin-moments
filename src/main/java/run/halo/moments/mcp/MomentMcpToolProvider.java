@@ -474,6 +474,7 @@ public class MomentMcpToolProvider implements McpToolProvider {
         var result = new LinkedHashMap<String, Object>();
         result.put("id", followUp.getId());
         result.put("content", followUp.getContent());
+        result.put("html", followUp.getHtml());
         result.put("createdAt", followUp.getCreatedAt() == null
             ? null : followUp.getCreatedAt().toString());
         return result;
@@ -542,8 +543,9 @@ public class MomentMcpToolProvider implements McpToolProvider {
         var followUpSchema = objectSchema(Map.of(
             "id", nullableStringSchema(),
             "content", nullableStringSchema(),
+            "html", nullableStringSchema(),
             "createdAt", nullableDateTimeSchema()),
-            List.of("id", "content", "createdAt"));
+            List.of("id", "content", "html", "createdAt"));
         var properties = new LinkedHashMap<String, Object>();
         properties.put("name", nullableStringSchema());
         properties.put("content", nullableStringSchema());

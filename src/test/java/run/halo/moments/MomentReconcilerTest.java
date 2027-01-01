@@ -62,6 +62,14 @@ class MomentReconcilerTest {
         followUpMoment.getSpec().setFollowUps(List.of(followUp));
         assertThat(MomentReconciler.excerpt(followUpMoment)).isEqualTo("补充一条最新进展");
 
+        var htmlFollowUpMoment = moment("moment-html-follow-up");
+        var htmlFollowUp = new Moment.MomentFollowUp();
+        htmlFollowUp.setId("f2");
+        htmlFollowUp.setHtml("<p>富文本<strong>后续</strong>进展</p>");
+        htmlFollowUp.setCreatedAt(Instant.parse("2026-12-25T00:00:00Z"));
+        htmlFollowUpMoment.getSpec().setFollowUps(List.of(htmlFollowUp));
+        assertThat(MomentReconciler.excerpt(htmlFollowUpMoment)).isEqualTo("富文本后续进展");
+
         var mediaOnlyMoment = moment("moment-media-only");
         assertThat(MomentReconciler.excerpt(mediaOnlyMoment)).isEqualTo("moment-media-only");
 

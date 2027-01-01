@@ -23,6 +23,7 @@ const props = withDefaults(
     showLoadingSkeleton?: boolean;
     autofocus?: boolean | "start" | "end";
     minHeight?: TextEditorMinHeight;
+    placeholder?: string;
     tagQueryFetch: (props: useTagQueryFetchProps) => UseQueryReturnType<unknown, unknown>;
     summaryQueryKey?: string;
   }>(),
@@ -34,6 +35,7 @@ const props = withDefaults(
     showLoadingSkeleton: true,
     autofocus: false,
     minHeight: "default",
+    placeholder: "记录此刻的想法… 输入 # 添加标签",
     summaryQueryKey: undefined,
   }
 );
@@ -43,7 +45,7 @@ const emit = defineEmits<{
   (event: "update:html", value: string): void;
   (event: "update", value: string): void;
   (event: "update:isEmpty", value: boolean | undefined): void;
-  (event: "ready"): void;
+  (event: "ready", initialHtml: string): void;
 }>();
 
 const editor = shallowRef<VueEditor>();
@@ -122,7 +124,7 @@ onMounted(async () => {
     extensions: [
       ExtensionsKit.configure({
         placeholder: {
-          placeholder: "记录此刻的想法… 输入 # 添加标签",
+          placeholder: props.placeholder,
         },
         image: {
           uploadImage: handleUpload,
@@ -150,7 +152,7 @@ onMounted(async () => {
     onCreate: () => {
       isInitialized.value = true;
       emit("update:isEmpty", editor.value?.isEmpty);
-      emit("ready");
+      emit("ready", editor.value?.getHTML() || "");
     },
   });
 });
@@ -210,9 +212,14 @@ function triggerTagSuggestion() {
   editor.value.chain().focus().insertContent(prefix).run();
 }
 
+function getHTML() {
+  return editor.value?.getHTML() || "";
+}
+
 defineExpose({
   focus,
   triggerTagSuggestion,
+  getHTML,
 });
 </script>
 

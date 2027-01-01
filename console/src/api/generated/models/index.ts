@@ -19,3 +19,4 @@ export * from './remove-operation';
 export * from './replace-operation';
 export * from './stats';
 export * from './test-operation';
+export * from './update-follow-up-request';

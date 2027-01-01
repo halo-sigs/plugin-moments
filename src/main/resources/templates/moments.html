@@ -22,6 +22,9 @@
       .moments .moment-follow-ups li + li { margin-top: 1rem; }
       .moments .moment-follow-ups time { font-size: 0.75rem; opacity: 0.7; }
       .moments .moment-follow-ups p { margin: 0.25rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .moments .moment-follow-ups .moment-follow-up-content { margin-top: 0.25rem; overflow-wrap: anywhere; }
+      .moments .moment-follow-ups .moment-follow-up-content p { white-space: normal; }
+      .moments .moment-follow-ups .moment-follow-up-content img { max-width: 100%; height: auto; border-radius: 0.5rem; }
     </style>
   </th:block>
 
@@ -113,7 +116,11 @@
                 <li th:each="followUp : ${moment.spec.followUps}">
                   <time th:if="${followUp.createdAt != null}" th:datetime="${followUp.createdAt}"
                         th:text="${#temporals.format(followUp.createdAt, 'yyyy-MM-dd HH:mm')}"></time>
-                  <p th:text="${followUp.content}"></p>
+                  <div class="moment-follow-up-content"
+                       th:if="${not #strings.isEmpty(followUp.html)}"
+                       th:utext="${followUp.html}"></div>
+                  <p th:unless="${not #strings.isEmpty(followUp.html)}"
+                     th:text="${followUp.content}"></p>
                 </li>
               </ol>
             </section>

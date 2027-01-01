@@ -6,6 +6,7 @@ import static org.springdoc.core.fn.builders.parameter.Builder.parameterBuilder;
 import static org.springdoc.core.fn.builders.requestbody.Builder.requestBodyBuilder;
 
 import java.time.Instant;
+import java.util.LinkedHashSet;
 import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
@@ -37,6 +38,7 @@ import run.halo.moments.MomentSummary;
 import run.halo.moments.MomentSummaryParams;
 import run.halo.moments.followup.FollowUpRequest;
 import run.halo.moments.followup.MomentFollowUpService;
+import run.halo.moments.followup.UpdateFollowUpRequest;
 import run.halo.moments.service.MomentService;
 import run.halo.moments.service.RoleService;
 import run.halo.moments.util.AuthorityUtils;
@@ -72,6 +74,36 @@ public class UcMomentEndpoint implements CustomEndpoint {
                     .response(responseBuilder().responseCode("200").implementation(Moment.class))
                     .response(responseBuilder().responseCode("409")
                         .description("Concurrent updates exhausted follow-up retries. Retry the request.")))
+            .PATCH("moments/{name}/follow-ups/{followUpId}", this::updateMyFollowUp,
+                builder -> builder.operationId("UpdateMyMomentFollowUp")
+                    .description("Edit the content or publication time of an owned follow-up.")
+                    .tag(tag)
+                    .parameter(parameterBuilder().name("name").in(ParameterIn.PATH)
+                        .required(true).implementation(String.class))
+                    .parameter(parameterBuilder().name("followUpId").in(ParameterIn.PATH)
+                        .required(true).implementation(String.class))
+                    .requestBody(requestBodyBuilder().required(true)
+                        .implementation(UpdateFollowUpRequest.class))
+                    .response(responseBuilder().responseCode("400")
+                        .description("Invalid content or publication time."))
+                    .response(responseBuilder().responseCode("200").implementation(Moment.class))
+                    .response(responseBuilder().responseCode("404")
+                        .description("Moment or follow-up not found."))
+                    .response(responseBuilder().responseCode("409")
+                        .description("Concurrent updates exhausted follow-up retries.")))
+            .DELETE("moments/{name}/follow-ups/{followUpId}", this::deleteMyFollowUp,
+                builder -> builder.operationId("DeleteMyMomentFollowUp")
+                    .description("Delete a follow-up from an owned moment.")
+                    .tag(tag)
+                    .parameter(parameterBuilder().name("name").in(ParameterIn.PATH)
+                        .required(true).implementation(String.class))
+                    .parameter(parameterBuilder().name("followUpId").in(ParameterIn.PATH)
+                        .required(true).implementation(String.class))
+                    .response(responseBuilder().responseCode("200").implementation(Moment.class))
+                    .response(responseBuilder().responseCode("404")
+                        .description("Moment or follow-up not found."))
+                    .response(responseBuilder().responseCode("409")
+                        .description("Concurrent updates exhausted follow-up retries.")))
             .GET("moments", this::listMyMoment, builder -> {
                 builder.operationId("ListMyMoments")
                     .description("List My moments.")
@@ -191,12 +223,36 @@ public class UcMomentEndpoint implements CustomEndpoint {
             .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.UNAUTHORIZED)))
             .flatMap(user -> request.bodyToMono(FollowUpRequest.class)
                 .switchIfEmpty(Mono.error(new ServerWebInputException("请输入后续内容")))
-                .flatMap(body -> roleService.joint(
-                        AuthorityUtils.authoritiesToRoles(user.getAuthorities()),
-                        Set.of(AuthorityUtils.MOMENT_PUBLISH_APPROVAL_ROLE_NAME,
-                            AuthorityUtils.SUPER_ROLE_NAME))
+                .flatMap(body -> canSkipReview(user)
                     .flatMap(approved -> followUpService.append(request.pathVariable("name"),
-                        body.content(), user.getName(), !approved))))
+                        body,
+                        MomentFollowUpService.FollowUpPolicy.forOwner(user.getName(), !approved)))))
+            .flatMap(moment -> ServerResponse.ok().bodyValue(moment));
+    }
+
+    private Mono<ServerResponse> updateMyFollowUp(ServerRequest request) {
+        return getCurrentUser()
+            .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.UNAUTHORIZED)))
+            .flatMap(user -> request.bodyToMono(UpdateFollowUpRequest.class)
+                .switchIfEmpty(Mono.error(new ServerWebInputException("请提供后续内容或发布时间")))
+                .flatMap(body -> canSkipReview(user)
+                    .flatMap(approved -> followUpService.update(request.pathVariable("name"),
+                        request.pathVariable("followUpId"), body,
+                        MomentFollowUpService.FollowUpPolicy.forOwner(user.getName(), !approved)))))
+            .flatMap(moment -> ServerResponse.ok().bodyValue(moment));
+    }
+
+    private Mono<Boolean> canSkipReview(Authentication user) {
+        return roleService.joint(AuthorityUtils.authoritiesToRoles(user.getAuthorities()),
+            Set.of(AuthorityUtils.MOMENT_PUBLISH_APPROVAL_ROLE_NAME, AuthorityUtils.SUPER_ROLE_NAME));
+    }
+
+    private Mono<ServerResponse> deleteMyFollowUp(ServerRequest request) {
+        return getCurrentUser()
+            .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.UNAUTHORIZED)))
+            .flatMap(user -> followUpService.delete(request.pathVariable("name"),
+                request.pathVariable("followUpId"),
+                MomentFollowUpService.FollowUpPolicy.forOwner(user.getName(), false)))
             .flatMap(moment -> ServerResponse.ok().bodyValue(moment));
     }
 
@@ -217,8 +273,17 @@ public class UcMomentEndpoint implements CustomEndpoint {
                     .doOnNext(newMoment -> {
                         Moment.MomentSpec newSpec = newMoment.getSpec();
                         newSpec.setOwner(oldSpec.getOwner());
-                        // Reflections can only be appended through their dedicated endpoint.
+                        // Only the dedicated follow-up endpoints may change these records.
                         newSpec.setFollowUps(oldSpec.getFollowUps());
+                        var followUpTags = MomentFollowUpService.extractTagsFromFollowUps(
+                            oldSpec.getFollowUps());
+                        if (!followUpTags.isEmpty()) {
+                            var mergedTags = newSpec.getTags() == null
+                                ? new LinkedHashSet<String>()
+                                : new LinkedHashSet<>(newSpec.getTags());
+                            mergedTags.addAll(followUpTags);
+                            newSpec.setTags(mergedTags);
+                        }
                         if (newSpec.getReleaseTime() == null) {
                             newSpec.setReleaseTime(oldSpec.getReleaseTime());
                         }

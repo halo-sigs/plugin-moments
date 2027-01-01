@@ -220,16 +220,26 @@ const handleUpdate = async (moment: Moment) => {
 };
 
 const parse = new DOMParser();
+const collectHtmlTags = (html: string | undefined, tags: Set<string>) => {
+  if (!html) {
+    return;
+  }
+  const document: Document = parse.parseFromString(html, "text/html");
+  const nodeList: NodeList = document.querySelectorAll("a.tag");
+  for (const tagNode of nodeList) {
+    const tagText = tagNode.textContent?.trim();
+    if (tagText) {
+      tags.add(tagText);
+    }
+  }
+};
+
 const queryEditorTags = function () {
   const tags: Set<string> = new Set();
-  const document: Document = parse.parseFromString(formState.value.spec.content.raw!, "text/html");
-  const nodeList: NodeList = document.querySelectorAll("a.tag");
-  if (nodeList) {
-    for (const tagNode of nodeList) {
-      if (tagNode.textContent) {
-        tags.add(tagNode.textContent);
-      }
-    }
+  collectHtmlTags(formState.value.spec.content.raw, tags);
+  const followUps = props.moment?.spec.followUps || formState.value.spec.followUps || [];
+  for (const followUp of followUps) {
+    collectHtmlTags(followUp.html, tags);
   }
   formState.value.spec.tags = Array.from(tags);
 };

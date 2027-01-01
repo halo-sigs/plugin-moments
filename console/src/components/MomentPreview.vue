@@ -10,8 +10,8 @@ import {
   IconThumbUpLine,
   VButton,
 } from "@halo-dev/components";
-import { stores, utils } from "@halo-dev/ui-shared";
-import { computed, inject, ref, shallowRef } from "vue";
+import { utils } from "@halo-dev/ui-shared";
+import { computed, inject, ref } from "vue";
 import MingcuteMusic2Line from "~icons/mingcute/music-2-line";
 import MingcuteVideoLine from "~icons/mingcute/video-line";
 import EmotionAttachment from "./EmotionAttachment.vue";
@@ -128,19 +128,7 @@ const getExtname = (type?: string) => {
   return "";
 };
 
-const userStore = stores.currentUser();
-const followUpsRef = ref<{ openComposer?: () => void } | null>(null);
-const followUpComposerOpen = shallowRef(false);
-
-const canAppendFollowUp = computed(() => {
-  const isOwner = userStore.currentUser?.user.metadata.name === props.moment.moment.spec.owner;
-  const isActive = !props.moment.moment.metadata.deletionTimestamp;
-  const hasPermission = utils.permission.has([
-    props.uc ? "uc:plugin:moments:publish" : "plugin:moments:manage",
-  ]);
-  const followUpCount = props.moment.moment.spec.followUps?.length ?? 0;
-  return isOwner && isActive && hasPermission && followUpCount < 100;
-});
+const followUpsRef = ref<InstanceType<typeof MomentFollowUps> | null>(null);
 
 const pendingCommentsCount = computed(() => {
   const { totalComment, approvedComment } = props.moment.stats || {};
@@ -258,12 +246,7 @@ defineOptions({
 
     <EmotionAttachment :value="moment.moment.spec.emotion" @dblclick.stop />
 
-    <MomentFollowUps
-      ref="followUpsRef"
-      :moment="moment.moment"
-      :uc="uc"
-      @update:composer-open="followUpComposerOpen = $event"
-    />
+    <MomentFollowUps ref="followUpsRef" :moment="moment.moment" :uc="uc" />
 
     <div v-if="!hideFooter" class=":uno: mt-3.5 flex gap-3 items-center" @dblclick.stop>
       <div class=":uno: text-control-sm text-foreground-secondary inline-flex gap-1 items-center">
@@ -289,11 +272,11 @@ defineOptions({
         </span>
       </VButton>
       <VButton
-        v-if="canAppendFollowUp && !followUpComposerOpen"
+        v-if="followUpsRef?.canAppend && !followUpsRef.composerOpen && !followUpsRef.hasFollowUps"
         class=":uno: moment-item-hover-action"
         size="sm"
         variant="ghost"
-        @click="followUpsRef?.openComposer?.()"
+        @click="followUpsRef?.openComposer()"
       >
         <template #icon>
           <IconGitBranch aria-hidden="true" />

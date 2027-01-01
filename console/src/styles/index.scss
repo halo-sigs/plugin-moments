@@ -408,6 +408,33 @@
     opacity: 1;
   }
 
+  .moment-follow-up-item {
+    &:hover {
+      background-color: color-mix(
+        in oklab,
+        var(--ui-color-surface-muted) 65%,
+        var(--ui-color-surface-subtle)
+      );
+    }
+
+    .moment-preview-html > :first-child {
+      margin-top: 0;
+    }
+  }
+
+  .moment-follow-up-actions {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.14s ease;
+  }
+
+  .moment-follow-up-item:hover .moment-follow-up-actions,
+  .moment-follow-up-item:has(.moment-follow-up-actions :focus-visible) .moment-follow-up-actions,
+  .moment-follow-up-actions--visible {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
   @media (hover: none) {
     .moment-item-actions,
     .moment-item-hover-action {
@@ -417,6 +444,11 @@
 
     .moment-comment-actions {
       opacity: 1;
+    }
+
+    .moment-follow-up-actions {
+      opacity: 1;
+      pointer-events: auto;
     }
   }
 }

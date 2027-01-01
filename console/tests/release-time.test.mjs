@@ -97,6 +97,7 @@ function loadReleaseTimePicker(clock) {
     "../src/components/ReleaseTimePicker.vue",
     {
       defineModel: () => model,
+      defineProps: () => ({ disabled: false }),
       computed,
       ref,
       watch,
