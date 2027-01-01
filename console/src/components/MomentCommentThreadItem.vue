@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import { findQuotedReply, resolveCommentAuthorName } from "@/utils/moment-comments";
+import {
+  findQuotedReply,
+  hasMeaningfulCommentContent,
+  resolveCommentAuthorName,
+  resolveCommentDisplayContent,
+} from "@/utils/moment-comments";
 import {
   consoleApiClient,
   coreApiClient,
@@ -25,9 +30,11 @@ import {
 import { utils } from "@halo-dev/ui-shared";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { isAxiosError } from "axios";
-import { computed, nextTick, ref, toRef, watch } from "vue";
+import { computed, ref, shallowRef, toRef, watch } from "vue";
 import MingcuteLockLine from "~icons/mingcute/lock-line";
 import MomentCommentAuthor from "./MomentCommentAuthor.vue";
+import MomentCommentContent from "./MomentCommentContent.vue";
+import MomentCommentEditor from "./MomentCommentEditor.vue";
 
 export interface InlineReplyTarget {
   commentName: string;
@@ -66,25 +73,29 @@ const isCommentPinned = computed(() => Boolean(props.item.comment.spec.top));
 const replyCount = computed(() => props.item.comment.status?.replyCount ?? 0);
 const pendingReplyCount = computed(() => props.item.comment.status?.pendingReplyCount ?? 0);
 
-const repliesExpanded = ref(pendingReplyCount.value > 0);
-const openMenuKey = ref<string | null>(null);
-const busyActionKey = ref<string | null>(null);
+const repliesExpanded = shallowRef(pendingReplyCount.value > 0);
+const openMenuKey = shallowRef<string | null>(null);
+const busyActionKey = shallowRef<string | null>(null);
 
-const replyDraft = ref("");
-const replyPrivate = ref(false);
-const submittingReply = ref(false);
-const replyTextareaRef = ref<HTMLTextAreaElement | null>(null);
+const replyDraft = shallowRef("");
+const replyPrivate = shallowRef(false);
+const submittingReply = shallowRef(false);
+const replyEditorKey = shallowRef(0);
 
 const editState = ref<InlineEditState | null>(null);
-const loadingEditKey = ref<string | null>(null);
-const savingEdit = ref(false);
-const editTextareaRef = ref<HTMLTextAreaElement | null>(null);
-
-function setEditTextareaRef(el: unknown) {
-  editTextareaRef.value = el instanceof HTMLTextAreaElement ? el : null;
-}
+const loadingEditKey = shallowRef<string | null>(null);
+const savingEdit = shallowRef(false);
 
 const isReplyingHere = computed(() => props.activeReplyTarget?.commentName === commentName.value);
+const canSubmitReply = computed(
+  () => !submittingReply.value && hasMeaningfulCommentContent(replyDraft.value)
+);
+const canSaveEdit = computed(() => {
+  if (!editState.value || savingEdit.value) {
+    return false;
+  }
+  return hasMeaningfulCommentContent(editState.value.text);
+});
 
 watch(pendingReplyCount, (nextCount, prevCount) => {
   if (nextCount > 0 && prevCount === 0) {
@@ -92,17 +103,16 @@ watch(pendingReplyCount, (nextCount, prevCount) => {
   }
 });
 
-watch(isReplyingHere, async (active) => {
+watch(isReplyingHere, (active) => {
   if (!active) {
     replyDraft.value = "";
     replyPrivate.value = false;
+    replyEditorKey.value += 1;
     return;
   }
   if (replyCount.value > 0) {
     repliesExpanded.value = true;
   }
-  await nextTick();
-  replyTextareaRef.value?.focus();
 });
 
 const {
@@ -361,8 +371,6 @@ async function handleStartEdit(kind: "comment" | "reply", name: string) {
       initialRaw: raw,
       text: raw,
     };
-    await nextTick();
-    editTextareaRef.value?.focus();
   } catch (error) {
     console.error("Failed to load content for inline edit", error);
     Toast.error("加载内容失败，请重试");
@@ -371,13 +379,19 @@ async function handleStartEdit(kind: "comment" | "reply", name: string) {
   }
 }
 
+function handleEditEditorUpdate(value: { content: string; characterCount: number }) {
+  if (!editState.value) {
+    return;
+  }
+  editState.value.text = value.content;
+}
+
 async function handleSaveEdit() {
   const current = editState.value;
   if (!current || savingEdit.value) {
     return;
   }
-  const trimmed = current.text.trim();
-  if (!trimmed) {
+  if (!hasMeaningfulCommentContent(current.text)) {
     return;
   }
   if (current.text === current.initialRaw) {
@@ -413,33 +427,22 @@ async function handleSaveEdit() {
   }
 }
 
-function handleEditKeydown(event: KeyboardEvent) {
-  if (event.isComposing) {
-    return;
-  }
-  if (event.key === "Escape") {
-    event.preventDefault();
-    editState.value = null;
-    return;
-  }
-  if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
-    event.preventDefault();
-    handleSaveEdit();
-  }
+function handleReplyEditorUpdate(value: { content: string; characterCount: number }) {
+  replyDraft.value = value.content;
 }
 
 async function handleSubmitReply() {
-  const text = replyDraft.value.trim();
-  if (!text || submittingReply.value || !props.activeReplyTarget) {
+  if (!canSubmitReply.value || !props.activeReplyTarget) {
     return;
   }
+  const content = replyDraft.value.trim();
   submittingReply.value = true;
   try {
     await consoleApiClient.content.comment.createReply({
       name: commentName.value,
       replyRequest: {
-        raw: text,
-        content: text,
+        raw: content,
+        content,
         allowNotification: true,
         hidden: replyPrivate.value,
         quoteReply: props.activeReplyTarget.quoteReplyName || undefined,
@@ -448,6 +451,7 @@ async function handleSubmitReply() {
     Toast.success("回复已发送");
     replyDraft.value = "";
     replyPrivate.value = false;
+    replyEditorKey.value += 1;
     repliesExpanded.value = true;
     emit("close-reply");
     notifyChanged();
@@ -455,21 +459,6 @@ async function handleSubmitReply() {
     console.error("Failed to create reply", error);
   } finally {
     submittingReply.value = false;
-  }
-}
-
-function handleReplyKeydown(event: KeyboardEvent) {
-  if (event.isComposing) {
-    return;
-  }
-  if (event.key === "Escape") {
-    event.preventDefault();
-    emit("close-reply");
-    return;
-  }
-  if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
-    event.preventDefault();
-    handleSubmitReply();
   }
 }
 
@@ -631,19 +620,18 @@ function isReplyMenuOpen(replyName?: string): boolean {
           <!-- Inline Editor for Comment -->
           <div
             v-if="isEditingTarget('comment', commentName) && editState"
-            class=":uno: mt-1.5 p-2 border border-primary rounded-base bg-surface ring-2 ring-primary/15"
+            class=":uno: mt-1.5 space-y-2"
           >
-            <textarea
-              :ref="setEditTextareaRef"
-              v-model="editState.text"
-              rows="2"
+            <MomentCommentEditor
+              :key="`comment:${editState.name}:${editState.version}`"
+              :initial-content="editState.initialRaw"
+              :auto-focus="true"
               :disabled="savingEdit"
-              class=":uno: text-control-sm text-foreground leading-[1.6] border-0 bg-transparent w-full block resize-none focus:outline-hidden"
-              @keydown="handleEditKeydown"
-            ></textarea>
-            <div
-              class=":uno: mt-1.5 pt-1.5 border-t border-border flex items-center justify-between"
-            >
+              @update="handleEditEditorUpdate"
+              @submit="handleSaveEdit"
+              @cancel="editState = null"
+            />
+            <div class=":uno: flex items-center justify-between">
               <span class=":uno: text-control-xs text-foreground-muted">⌘/Ctrl + Enter 保存</span>
               <div class=":uno: flex gap-1.5 items-center">
                 <VButton size="xs" variant="ghost" :disabled="savingEdit" @click="editState = null">
@@ -653,7 +641,7 @@ function isReplyMenuOpen(replyName?: string): boolean {
                   size="xs"
                   color="primary"
                   :loading="savingEdit"
-                  :disabled="!editState.text.trim()"
+                  :disabled="!canSaveEdit"
                   @click="handleSaveEdit"
                 >
                   保存
@@ -663,12 +651,11 @@ function isReplyMenuOpen(replyName?: string): boolean {
           </div>
 
           <!-- Comment Body -->
-          <p
+          <MomentCommentContent
             v-else
-            class=":uno: text-control-sm text-foreground-secondary leading-[1.65] mb-0 mt-0.5 whitespace-pre-wrap break-anywhere"
-          >
-            {{ item.comment.spec.raw }}
-          </p>
+            class=":uno: mt-1"
+            :content="resolveCommentDisplayContent(item.comment.spec)"
+          />
         </div>
 
         <!-- Replies Toggle Strip -->
@@ -817,19 +804,18 @@ function isReplyMenuOpen(replyName?: string): boolean {
               <!-- Inline Editor for Reply -->
               <div
                 v-if="isEditingTarget('reply', reply.reply.metadata.name) && editState"
-                class=":uno: mt-1.5 p-2 border border-primary rounded-base bg-surface ring-2 ring-primary/15"
+                class=":uno: mt-1.5 space-y-2"
               >
-                <textarea
-                  :ref="setEditTextareaRef"
-                  v-model="editState.text"
-                  rows="2"
+                <MomentCommentEditor
+                  :key="`reply:${editState.name}:${editState.version}`"
+                  :initial-content="editState.initialRaw"
+                  :auto-focus="true"
                   :disabled="savingEdit"
-                  class=":uno: text-control-sm text-foreground leading-[1.6] border-0 bg-transparent w-full block resize-none focus:outline-hidden"
-                  @keydown="handleEditKeydown"
-                ></textarea>
-                <div
-                  class=":uno: mt-1.5 pt-1.5 border-t border-border flex items-center justify-between"
-                >
+                  @update="handleEditEditorUpdate"
+                  @submit="handleSaveEdit"
+                  @cancel="editState = null"
+                />
+                <div class=":uno: flex items-center justify-between">
                   <span class=":uno: text-control-xs text-foreground-muted">
                     ⌘/Ctrl + Enter 保存
                   </span>
@@ -846,7 +832,7 @@ function isReplyMenuOpen(replyName?: string): boolean {
                       size="xs"
                       color="primary"
                       :loading="savingEdit"
-                      :disabled="!editState.text.trim()"
+                      :disabled="!canSaveEdit"
                       @click="handleSaveEdit"
                     >
                       保存
@@ -856,39 +842,40 @@ function isReplyMenuOpen(replyName?: string): boolean {
               </div>
 
               <!-- Reply Body -->
-              <p
-                v-else
-                class=":uno: text-control-sm text-foreground-secondary leading-[1.6] mb-0 mt-0.5 whitespace-pre-wrap break-anywhere"
-              >
-                <span
-                  v-if="resolveQuotedAuthorName(reply)"
-                  class=":uno: text-control-xs text-foreground-muted font-medium mr-1.5 px-1.5 py-0.5 rounded-sm bg-surface-muted inline-flex items-center"
-                >
-                  @{{ resolveQuotedAuthorName(reply) }}
-                </span>
-                <span>{{ reply.reply.spec.raw }}</span>
-              </p>
+              <div v-else class=":uno: mt-1 space-y-1">
+                <div v-if="resolveQuotedAuthorName(reply)">
+                  <span
+                    class=":uno: text-control-xs text-foreground-muted font-medium px-1.5 py-0.5 rounded-sm bg-surface-muted inline-flex gap-1 items-center"
+                  >
+                    <IconReplyLine class=":uno: size-3" />
+                    <span>{{ resolveQuotedAuthorName(reply) }}</span>
+                  </span>
+                </div>
+                <MomentCommentContent :content="resolveCommentDisplayContent(reply.reply.spec)" />
+              </div>
             </div>
           </div>
         </div>
 
         <!-- In-Place Inline Reply Composer -->
-        <div
-          v-if="isReplyingHere && canManage"
-          class=":uno: mt-2 p-2.5 border border-border-strong rounded-base bg-surface transition-all focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15"
-        >
-          <textarea
-            ref="replyTextareaRef"
-            v-model="replyDraft"
-            rows="2"
+        <div v-if="isReplyingHere && canManage" class=":uno: mt-2 space-y-2">
+          <div
+            v-if="activeReplyTarget?.quoteAuthorName"
+            class=":uno: text-control-xs text-foreground-muted flex gap-1 items-center"
+          >
+            <IconReplyLine class=":uno: size-3.5" />
+            <span>回复 {{ activeReplyTarget.quoteAuthorName }}</span>
+          </div>
+          <MomentCommentEditor
+            :key="replyEditorKey"
+            :auto-focus="true"
             :disabled="submittingReply"
             :placeholder="`回复 ${activeReplyTarget?.quoteAuthorName || ''}…（⌘/Ctrl + Enter 发送）`"
-            class=":uno: text-control-sm text-foreground leading-[1.55] border-0 bg-transparent w-full block resize-none placeholder:text-foreground-muted focus:outline-hidden"
-            @keydown="handleReplyKeydown"
-          ></textarea>
-          <div
-            class=":uno: mt-1.5 pt-2 border-t border-border flex flex-wrap gap-2 items-center justify-between"
-          >
+            @update="handleReplyEditorUpdate"
+            @submit="handleSubmitReply"
+            @cancel="emit('close-reply')"
+          />
+          <div class=":uno: flex flex-wrap gap-2 items-center justify-between">
             <button
               type="button"
               class=":uno: text-control-xs px-2 py-1 border rounded-sm inline-flex gap-1 cursor-pointer transition-colors items-center"
@@ -914,7 +901,7 @@ function isReplyMenuOpen(replyName?: string): boolean {
               <VButton
                 size="xs"
                 color="primary"
-                :disabled="!replyDraft.trim() || submittingReply"
+                :disabled="!canSubmitReply"
                 :loading="submittingReply"
                 @click="handleSubmitReply"
               >

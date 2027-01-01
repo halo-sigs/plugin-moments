@@ -361,6 +361,34 @@
     );
   }
 
+  .moment-comment-default-content {
+    & > :first-child {
+      margin-top: 0;
+    }
+
+    & > :last-child {
+      margin-bottom: 0;
+    }
+
+    ul {
+      list-style: disc;
+    }
+
+    ol {
+      list-style: decimal;
+    }
+
+    pre {
+      overflow-x: auto;
+    }
+
+    img {
+      max-width: 50%;
+      height: auto;
+      border-radius: var(--ui-radius-sm);
+    }
+  }
+
   .moment-comment-thread--pending {
     background: linear-gradient(
       90deg,

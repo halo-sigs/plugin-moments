@@ -171,3 +171,65 @@ export function findQuotedReply(
   }
   return replies.find((candidate) => candidate.reply.metadata.name === quoteName);
 }
+
+/**
+ * Resolve the HTML or text body to render for a comment or reply.
+ *
+ * Prefers `spec.content` (rendered HTML matching Halo Console comment list),
+ * falling back to `spec.raw` when `spec.content` is absent.
+ *
+ * @param spec - Comment or reply spec carrying `content` and `raw` fields.
+ * @returns Content string ready for the comment content renderer.
+ *
+ * @example
+ * resolveCommentDisplayContent(item.comment.spec)
+ */
+export function resolveCommentDisplayContent(spec?: {
+  content?: string | null;
+  raw?: string | null;
+}): string {
+  if (spec?.content) {
+    return spec.content;
+  }
+  return spec?.raw ?? "";
+}
+
+/**
+ * Determine whether comment or reply editor output contains meaningful text or
+ * an image with a non-empty `src` attribute.
+ *
+ * Rich-text editors frequently emit empty markup such as `<p></p>` or
+ * `<p>&nbsp;</p>` when cleared, so plain `.trim()` is insufficient.
+ *
+ * @param content - Current editor output (HTML or plain text).
+ * @returns `true` if the content has visible text or an image; otherwise `false`.
+ *
+ * @example
+ * hasMeaningfulCommentContent('<p></p>') // => false
+ * hasMeaningfulCommentContent('<p><img src="https://example.com/a.png"></p>') // => true
+ */
+export function hasMeaningfulCommentContent(content?: string): boolean {
+  if (!content) {
+    return false;
+  }
+
+  if (typeof DOMParser !== "undefined") {
+    const body = new DOMParser().parseFromString(content, "text/html").body;
+    const text = body.textContent?.replace(/\u00a0/g, " ").trim();
+    if (text) {
+      return true;
+    }
+    const images = Array.from(body.querySelectorAll("img[src]"));
+    return images.some((image) => Boolean(image.getAttribute("src")?.trim()));
+  }
+
+  if (/<img\b[^>]*\bsrc\s*=\s*(?:"[^"\s][^"]*"|'[^'\s][^']*'|[^\s"'=<>`]+)/i.test(content)) {
+    return true;
+  }
+
+  const text = content
+    .replace(/<\/?[a-zA-Z][^>]*>/g, "")
+    .replace(/&nbsp;|&#160;|&#x0*a0;|\u00a0/gi, " ")
+    .trim();
+  return text.length > 0;
+}
