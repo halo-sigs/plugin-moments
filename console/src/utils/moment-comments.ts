@@ -171,3 +171,76 @@ export function findQuotedReply(
   }
   return replies.find((candidate) => candidate.reply.metadata.name === quoteName);
 }
+
+/**
+ * Resolve the HTML or text body to render for a comment or reply.
+ *
+ * Prefers `spec.content` (rendered HTML matching Halo Console comment list),
+ * falling back to `spec.raw` when `spec.content` is absent.
+ *
+ * @param spec - Comment or reply spec carrying `content` and `raw` fields.
+ * @returns Content string ready for the comment content renderer.
+ *
+ * @example
+ * resolveCommentDisplayContent(item.comment.spec)
+ */
+export function resolveCommentDisplayContent(spec?: {
+  content?: string | null;
+  raw?: string | null;
+}): string {
+  if (spec?.content) {
+    return spec.content;
+  }
+  return spec?.raw ?? "";
+}
+
+/**
+ * Determine whether comment or reply editor output contains meaningful text or
+ * an image with a non-empty `src` attribute.
+ *
+ * When `isRichText` is `true` (default), rich-text HTML such as `<p></p>` or
+ * `<p>&nbsp;</p>` is treated as empty while images with non-empty `src` are
+ * accepted. When `isRichText` is `false` (plain-text fallback editor), raw text
+ * such as `<https://halo.run>` is evaluated as plain text instead of HTML tags.
+ *
+ * @param content - Current editor output (HTML or plain text).
+ * @param options - Optional evaluation mode configuration.
+ * @returns `true` if the content is non-empty; otherwise `false`.
+ *
+ * @example
+ * hasMeaningfulCommentContent('<p></p>') // => false
+ * hasMeaningfulCommentContent('<https://halo.run>', { isRichText: false }) // => true
+ */
+export function hasMeaningfulCommentContent(
+  content?: string,
+  options: { isRichText?: boolean } = {}
+): boolean {
+  if (!content) {
+    return false;
+  }
+
+  const isRichText = options.isRichText ?? true;
+  if (!isRichText) {
+    return content.replace(/\u00a0/g, " ").trim().length > 0;
+  }
+
+  if (typeof DOMParser !== "undefined") {
+    const body = new DOMParser().parseFromString(content, "text/html").body;
+    const text = body.textContent?.replace(/\u00a0/g, " ").trim();
+    if (text) {
+      return true;
+    }
+    const images = Array.from(body.querySelectorAll("img[src]"));
+    return images.some((image) => Boolean(image.getAttribute("src")?.trim()));
+  }
+
+  if (/<img\b[^>]*\bsrc\s*=\s*(?:"[^"\s][^"]*"|'[^'\s][^']*'|[^\s"'=<>`]+)/i.test(content)) {
+    return true;
+  }
+
+  const text = content
+    .replace(/<\/?[a-zA-Z][^>]*>/g, "")
+    .replace(/&nbsp;|&#160;|&#x0*a0;|\u00a0/gi, " ")
+    .trim();
+  return text.length > 0;
+}

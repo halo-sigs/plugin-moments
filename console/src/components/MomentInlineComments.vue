@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import {
+  selectCommentEditorProvider,
+  useCommentProviders,
+} from "@/composables/use-comment-providers";
+import {
   countPendingInComments,
   filterCommentsForThread,
+  hasMeaningfulCommentContent,
   sortCommentsForThread,
   type CommentFilterMode,
 } from "@/utils/moment-comments";
@@ -18,9 +23,10 @@ import {
 import { utils } from "@halo-dev/ui-shared";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { chunk } from "es-toolkit";
-import { computed, nextTick, ref, toRef, watch } from "vue";
+import { computed, ref, shallowRef, toRef, watch } from "vue";
 import MingcuteFullscreen2Line from "~icons/mingcute/fullscreen-2-line";
 import MingcuteLockLine from "~icons/mingcute/lock-line";
+import MomentCommentEditor from "./MomentCommentEditor.vue";
 import MomentCommentThreadItem, { type InlineReplyTarget } from "./MomentCommentThreadItem.vue";
 
 const props = defineProps<{
@@ -36,18 +42,30 @@ const emit = defineEmits<{
 
 const queryClient = useQueryClient();
 
+// Prefetch comment content & editor extension-point providers in parallel with comments.
+const { editorProvider } = useCommentProviders();
+
 const canViewComments = computed(() => utils.permission.has(["system:comments:view"]));
 const canManageComments = computed(() => utils.permission.has(["system:comments:manage"]));
 
-const filterMode = ref<CommentFilterMode>("all");
+const filterMode = shallowRef<CommentFilterMode>("all");
 const activeReplyTarget = ref<InlineReplyTarget | null>(null);
-const approvingAll = ref(false);
+const approvingAll = shallowRef(false);
 
-const rootComposerOpen = ref(false);
-const rootDraft = ref("");
-const rootPrivate = ref(false);
-const submittingRoot = ref(false);
-const rootTextareaRef = ref<HTMLTextAreaElement | null>(null);
+const rootComposerOpen = shallowRef(false);
+const rootDraft = shallowRef("");
+const rootPrivate = shallowRef(false);
+const submittingRoot = shallowRef(false);
+const rootEditorKey = shallowRef(0);
+
+const isRootRichTextEditor = computed(
+  () => selectCommentEditorProvider(editorProvider.value).isCustom
+);
+const canSubmitRoot = computed(
+  () =>
+    !submittingRoot.value &&
+    hasMeaningfulCommentContent(rootDraft.value, { isRichText: isRootRichTextEditor.value })
+);
 
 const {
   data: commentsData,
@@ -164,30 +182,33 @@ async function handleApproveAll() {
   }
 }
 
-async function handleOpenRootComposer() {
+function handleOpenRootComposer() {
   activeReplyTarget.value = null;
   rootComposerOpen.value = true;
-  await nextTick();
-  rootTextareaRef.value?.focus();
 }
 
 function handleCloseRootComposer() {
   rootComposerOpen.value = false;
   rootDraft.value = "";
   rootPrivate.value = false;
+  rootEditorKey.value += 1;
+}
+
+function handleRootEditorUpdate(value: { content: string; characterCount: number }) {
+  rootDraft.value = value.content;
 }
 
 async function handleSubmitRootComment() {
-  const text = rootDraft.value.trim();
-  if (!text || submittingRoot.value) {
+  if (!canSubmitRoot.value) {
     return;
   }
+  const content = rootDraft.value.trim();
   submittingRoot.value = true;
   try {
     await consoleApiClient.content.comment.createComment({
       commentRequest: {
-        raw: text,
-        content: text,
+        raw: content,
+        content,
         allowNotification: true,
         hidden: rootPrivate.value,
         subjectRef: {
@@ -205,21 +226,6 @@ async function handleSubmitRootComment() {
     console.error("Failed to create comment", error);
   } finally {
     submittingRoot.value = false;
-  }
-}
-
-function handleRootKeydown(event: KeyboardEvent) {
-  if (event.isComposing) {
-    return;
-  }
-  if (event.key === "Escape") {
-    event.preventDefault();
-    handleCloseRootComposer();
-    return;
-  }
-  if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
-    event.preventDefault();
-    handleSubmitRootComment();
   }
 }
 </script>
@@ -348,7 +354,7 @@ function handleRootKeydown(event: KeyboardEvent) {
           :active-reply-target="activeReplyTarget"
           @open-reply="
             (target) => {
-              rootComposerOpen = false;
+              handleCloseRootComposer();
               activeReplyTarget = target;
             }
           "
@@ -369,22 +375,17 @@ function handleRootKeydown(event: KeyboardEvent) {
 
       <!-- Quiet Bottom Trigger -> Expanded Multiline Composer -->
       <div v-if="canManageComments" class=":uno: px-4 pb-3 pt-2">
-        <div
-          v-if="rootComposerOpen"
-          class=":uno: p-2.5 border border-border-strong rounded-base bg-surface transition-all focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15"
-        >
-          <textarea
-            ref="rootTextareaRef"
-            v-model="rootDraft"
-            rows="2"
+        <div v-if="rootComposerOpen" class=":uno: space-y-2">
+          <MomentCommentEditor
+            :key="rootEditorKey"
+            :auto-focus="true"
             :disabled="submittingRoot"
             placeholder="写一条评论…（⌘/Ctrl + Enter 发送）"
-            class=":uno: text-control-sm text-foreground leading-[1.55] border-0 bg-transparent w-full block resize-none placeholder:text-foreground-muted focus:outline-hidden"
-            @keydown="handleRootKeydown"
-          ></textarea>
-          <div
-            class=":uno: mt-1.5 pt-2 border-t border-border flex flex-wrap gap-2 items-center justify-between"
-          >
+            @update="handleRootEditorUpdate"
+            @submit="handleSubmitRootComment"
+            @cancel="handleCloseRootComposer"
+          />
+          <div class=":uno: flex flex-wrap gap-2 items-center justify-between">
             <button
               type="button"
               class=":uno: text-control-xs px-2 py-1 border rounded-sm inline-flex gap-1 cursor-pointer transition-colors items-center"
@@ -410,7 +411,7 @@ function handleRootKeydown(event: KeyboardEvent) {
               <VButton
                 size="xs"
                 color="primary"
-                :disabled="!rootDraft.trim() || submittingRoot"
+                :disabled="!canSubmitRoot"
                 :loading="submittingRoot"
                 @click="handleSubmitRootComment"
               >
