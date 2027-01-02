@@ -23,11 +23,28 @@ const emit = defineEmits<{
 const raw = shallowRef(props.initialContent);
 const textareaRef = useTemplateRef<HTMLTextAreaElement>("textarea");
 
+function focus() {
+  textareaRef.value?.focus();
+}
+
+defineExpose({
+  focus,
+});
+
 onMounted(() => {
   if (props.autoFocus) {
-    textareaRef.value?.focus();
+    focus();
   }
 });
+
+watch(
+  () => props.initialContent,
+  (nextValue) => {
+    if (nextValue !== raw.value) {
+      raw.value = nextValue;
+    }
+  }
+);
 
 watch(raw, (value) => {
   emit("update", {
@@ -47,7 +64,7 @@ watch(raw, (value) => {
       rows="3"
       :disabled="disabled"
       :placeholder="placeholder"
-      class=":uno: text-control-sm text-foreground leading-[1.55] border-0 bg-transparent w-full block resize-none placeholder:text-foreground-muted focus:outline-hidden"
+      class=":uno: text-control-sm text-foreground leading-[1.55] border-0 bg-transparent max-h-60 w-full block resize-y placeholder:text-foreground-muted focus:outline-hidden"
     ></textarea>
   </div>
 </template>

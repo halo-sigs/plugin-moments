@@ -47,11 +47,8 @@ function isProviderSelectable(provider: UiPluginProvider): boolean {
 
   try {
     const uiPlugins = stores.uiPlugins();
-    if (uiPlugins.registrations.length > 0) {
-      const registration = uiPlugins.get(provider.name);
-      if (registration && registration.status === "failed") {
-        return false;
-      }
+    if (uiPlugins.registrations.length > 0 && !uiPlugins.isRegistered(provider.name)) {
+      return false;
     }
   } catch {
     // Pinia store may be unavailable in isolated unit tests.
@@ -62,6 +59,9 @@ function isProviderSelectable(provider: UiPluginProvider): boolean {
 
 async function loadPluginModule(provider: UiPluginProvider): Promise<PluginModule | null> {
   if (provider.kind === "legacy") {
+    if (typeof window === "undefined") {
+      return null;
+    }
     const legacyModule = window[provider.name as keyof Window];
     if (legacyModule && typeof legacyModule === "object") {
       return legacyModule as PluginModule;
@@ -85,6 +85,48 @@ async function loadPluginModule(provider: UiPluginProvider): Promise<PluginModul
   return null;
 }
 
+async function applyPluginModuleProviders(
+  resolved: ResolvedCommentProviders,
+  pluginModule: PluginModule
+): Promise<boolean> {
+  if (!resolved.content.isCustom) {
+    const contentFactory = pluginModule?.extensionPoints?.["comment:list-item:content:replace"];
+    if (typeof contentFactory === "function") {
+      try {
+        const item = await contentFactory();
+        if (item?.component) {
+          resolved.content = {
+            component: markRaw(item.component),
+            isCustom: true,
+          };
+        }
+      } catch (error) {
+        console.error("Failed to resolve comment:list-item:content:replace provider", error);
+      }
+    }
+  }
+
+  if (!resolved.editor.isCustom) {
+    const editorFactory = pluginModule?.extensionPoints?.["comment:editor:replace"];
+    if (typeof editorFactory === "function") {
+      try {
+        const item = await editorFactory();
+        if (item?.component) {
+          resolved.editor = {
+            component: markRaw(item.component),
+            supportsEditing: Boolean(item.supportsEditing),
+            isCustom: true,
+          };
+        }
+      } catch (error) {
+        console.error("Failed to resolve comment:editor:replace provider", error);
+      }
+    }
+  }
+
+  return resolved.content.isCustom && resolved.editor.isCustom;
+}
+
 /**
  * Resolve comment content and editor extension-point providers from an ordered
  * list of loaded `PluginModule` objects.
@@ -102,54 +144,19 @@ async function loadPluginModule(provider: UiPluginProvider): Promise<PluginModul
 export async function resolveCommentProvidersFromModules(
   pluginModules: readonly PluginModule[]
 ): Promise<ResolvedCommentProviders> {
-  let contentProvider = defaultCommentContentProvider;
-  let editorProvider = defaultCommentEditorProvider;
+  const resolved: ResolvedCommentProviders = {
+    content: defaultCommentContentProvider,
+    editor: defaultCommentEditorProvider,
+  };
 
   for (const pluginModule of pluginModules) {
-    if (!contentProvider.isCustom) {
-      const contentFactory = pluginModule?.extensionPoints?.["comment:list-item:content:replace"];
-      if (typeof contentFactory === "function") {
-        try {
-          const resolved = await contentFactory();
-          if (resolved?.component) {
-            contentProvider = {
-              component: markRaw(resolved.component),
-              isCustom: true,
-            };
-          }
-        } catch (error) {
-          console.error("Failed to resolve comment:list-item:content:replace provider", error);
-        }
-      }
-    }
-
-    if (!editorProvider.isCustom) {
-      const editorFactory = pluginModule?.extensionPoints?.["comment:editor:replace"];
-      if (typeof editorFactory === "function") {
-        try {
-          const resolved = await editorFactory();
-          if (resolved?.component) {
-            editorProvider = {
-              component: markRaw(resolved.component),
-              supportsEditing: Boolean(resolved.supportsEditing),
-              isCustom: true,
-            };
-          }
-        } catch (error) {
-          console.error("Failed to resolve comment:editor:replace provider", error);
-        }
-      }
-    }
-
-    if (contentProvider.isCustom && editorProvider.isCustom) {
+    const done = await applyPluginModuleProviders(resolved, pluginModule);
+    if (done) {
       break;
     }
   }
 
-  return {
-    content: contentProvider,
-    editor: editorProvider,
-  };
+  return resolved;
 }
 
 /**
@@ -181,22 +188,30 @@ export function selectCommentEditorProvider(
 }
 
 async function fetchResolvedCommentProviders(): Promise<ResolvedCommentProviders> {
+  const resolved: ResolvedCommentProviders = {
+    content: defaultCommentContentProvider,
+    editor: defaultCommentEditorProvider,
+  };
+
   try {
     const { data } = await consoleApiClient.uiPlugin.fetchUiPluginProviders();
     const providers = data?.providers ?? [];
-    const candidateModules: PluginModule[] = [];
 
     for (const provider of providers) {
       if (!isProviderSelectable(provider)) {
         continue;
       }
       const pluginModule = await loadPluginModule(provider);
-      if (pluginModule) {
-        candidateModules.push(pluginModule);
+      if (!pluginModule) {
+        continue;
+      }
+      const done = await applyPluginModuleProviders(resolved, pluginModule);
+      if (done) {
+        break;
       }
     }
 
-    return await resolveCommentProvidersFromModules(candidateModules);
+    return resolved;
   } catch (error) {
     console.error("Failed to resolve comment UI providers", error);
     return defaultCommentProviders;

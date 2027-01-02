@@ -198,19 +198,30 @@ export function resolveCommentDisplayContent(spec?: {
  * Determine whether comment or reply editor output contains meaningful text or
  * an image with a non-empty `src` attribute.
  *
- * Rich-text editors frequently emit empty markup such as `<p></p>` or
- * `<p>&nbsp;</p>` when cleared, so plain `.trim()` is insufficient.
+ * When `isRichText` is `true` (default), rich-text HTML such as `<p></p>` or
+ * `<p>&nbsp;</p>` is treated as empty while images with non-empty `src` are
+ * accepted. When `isRichText` is `false` (plain-text fallback editor), raw text
+ * such as `<https://halo.run>` is evaluated as plain text instead of HTML tags.
  *
  * @param content - Current editor output (HTML or plain text).
- * @returns `true` if the content has visible text or an image; otherwise `false`.
+ * @param options - Optional evaluation mode configuration.
+ * @returns `true` if the content is non-empty; otherwise `false`.
  *
  * @example
  * hasMeaningfulCommentContent('<p></p>') // => false
- * hasMeaningfulCommentContent('<p><img src="https://example.com/a.png"></p>') // => true
+ * hasMeaningfulCommentContent('<https://halo.run>', { isRichText: false }) // => true
  */
-export function hasMeaningfulCommentContent(content?: string): boolean {
+export function hasMeaningfulCommentContent(
+  content?: string,
+  options: { isRichText?: boolean } = {}
+): boolean {
   if (!content) {
     return false;
+  }
+
+  const isRichText = options.isRichText ?? true;
+  if (!isRichText) {
+    return content.replace(/\u00a0/g, " ").trim().length > 0;
   }
 
   if (typeof DOMParser !== "undefined") {

@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { useCommentProviders } from "@/composables/use-comment-providers";
+import {
+  selectCommentEditorProvider,
+  useCommentProviders,
+} from "@/composables/use-comment-providers";
 import {
   countPendingInComments,
   filterCommentsForThread,
@@ -40,7 +43,7 @@ const emit = defineEmits<{
 const queryClient = useQueryClient();
 
 // Prefetch comment content & editor extension-point providers in parallel with comments.
-useCommentProviders();
+const { editorProvider } = useCommentProviders();
 
 const canViewComments = computed(() => utils.permission.has(["system:comments:view"]));
 const canManageComments = computed(() => utils.permission.has(["system:comments:manage"]));
@@ -55,8 +58,13 @@ const rootPrivate = shallowRef(false);
 const submittingRoot = shallowRef(false);
 const rootEditorKey = shallowRef(0);
 
+const isRootRichTextEditor = computed(
+  () => selectCommentEditorProvider(editorProvider.value).isCustom
+);
 const canSubmitRoot = computed(
-  () => !submittingRoot.value && hasMeaningfulCommentContent(rootDraft.value)
+  () =>
+    !submittingRoot.value &&
+    hasMeaningfulCommentContent(rootDraft.value, { isRichText: isRootRichTextEditor.value })
 );
 
 const {
@@ -346,7 +354,7 @@ async function handleSubmitRootComment() {
           :active-reply-target="activeReplyTarget"
           @open-reply="
             (target) => {
-              rootComposerOpen = false;
+              handleCloseRootComposer();
               activeReplyTarget = target;
             }
           "

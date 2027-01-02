@@ -1,5 +1,9 @@
 <script setup lang="ts">
 import {
+  selectCommentEditorProvider,
+  useCommentProviders,
+} from "@/composables/use-comment-providers";
+import {
   findQuotedReply,
   hasMeaningfulCommentContent,
   resolveCommentAuthorName,
@@ -30,7 +34,7 @@ import {
 import { utils } from "@halo-dev/ui-shared";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { isAxiosError } from "axios";
-import { computed, ref, shallowRef, toRef, watch } from "vue";
+import { computed, nextTick, ref, shallowRef, toRef, watch } from "vue";
 import MingcuteLockLine from "~icons/mingcute/lock-line";
 import MomentCommentAuthor from "./MomentCommentAuthor.vue";
 import MomentCommentContent from "./MomentCommentContent.vue";
@@ -65,6 +69,7 @@ const emit = defineEmits<{
 }>();
 
 const queryClient = useQueryClient();
+const { editorProvider } = useCommentProviders();
 
 const commentName = computed(() => props.item.comment.metadata.name);
 const isCommentPending = computed(() => !props.item.comment.spec.approved);
@@ -81,20 +86,34 @@ const replyDraft = shallowRef("");
 const replyPrivate = shallowRef(false);
 const submittingReply = shallowRef(false);
 const replyEditorKey = shallowRef(0);
+const replyEditorRef = shallowRef<InstanceType<typeof MomentCommentEditor> | null>(null);
 
 const editState = ref<InlineEditState | null>(null);
 const loadingEditKey = shallowRef<string | null>(null);
 const savingEdit = shallowRef(false);
+let editRequestToken = 0;
 
 const isReplyingHere = computed(() => props.activeReplyTarget?.commentName === commentName.value);
+const isReplyRichTextEditor = computed(
+  () => selectCommentEditorProvider(editorProvider.value).isCustom
+);
 const canSubmitReply = computed(
-  () => !submittingReply.value && hasMeaningfulCommentContent(replyDraft.value)
+  () =>
+    !submittingReply.value &&
+    hasMeaningfulCommentContent(replyDraft.value, { isRichText: isReplyRichTextEditor.value })
 );
 const canSaveEdit = computed(() => {
   if (!editState.value || savingEdit.value) {
     return false;
   }
-  return hasMeaningfulCommentContent(editState.value.text);
+  if (editState.value.text === editState.value.initialRaw) {
+    return false;
+  }
+  const isRichText = selectCommentEditorProvider(
+    editorProvider.value,
+    editState.value.initialRaw
+  ).isCustom;
+  return hasMeaningfulCommentContent(editState.value.text, { isRichText });
 });
 
 watch(pendingReplyCount, (nextCount, prevCount) => {
@@ -103,17 +122,27 @@ watch(pendingReplyCount, (nextCount, prevCount) => {
   }
 });
 
-watch(isReplyingHere, (active) => {
-  if (!active) {
-    replyDraft.value = "";
-    replyPrivate.value = false;
-    replyEditorKey.value += 1;
-    return;
+watch(
+  [isReplyingHere, () => props.activeReplyTarget],
+  async ([active], [prevActive]) => {
+    if (!active) {
+      replyDraft.value = "";
+      replyPrivate.value = false;
+      replyEditorKey.value += 1;
+      return;
+    }
+    if (editState.value) {
+      handleCancelEdit();
+    }
+    if (replyCount.value > 0) {
+      repliesExpanded.value = true;
+    }
+    if (prevActive) {
+      await nextTick();
+      replyEditorRef.value?.focus();
+    }
   }
-  if (replyCount.value > 0) {
-    repliesExpanded.value = true;
-  }
-});
+);
 
 const {
   data: repliesData,
@@ -169,6 +198,7 @@ function notifyChanged() {
 }
 
 function handleRequestReply(quoteReply?: ListedReply) {
+  handleCancelEdit();
   const quoteAuthorName = quoteReply
     ? resolveCommentAuthorName(quoteReply.owner, quoteReply.reply.spec.owner)
     : resolveCommentAuthorName(props.item.owner, props.item.comment.spec.owner);
@@ -342,17 +372,29 @@ function handleDeleteReply(reply: ListedReply) {
   });
 }
 
+function handleCancelEdit() {
+  editRequestToken += 1;
+  editState.value = null;
+}
+
 async function handleStartEdit(kind: "comment" | "reply", name: string) {
   const key = `${kind}:${name}`;
   if (loadingEditKey.value === key) {
     return;
   }
+  if (isReplyingHere.value) {
+    emit("close-reply");
+  }
+  const requestToken = ++editRequestToken;
   loadingEditKey.value = key;
   try {
     const response =
       kind === "comment"
         ? await coreApiClient.content.comment.getComment({ name })
         : await coreApiClient.content.reply.getReply({ name });
+    if (requestToken !== editRequestToken) {
+      return;
+    }
     const latest = response.data;
     if (latest.metadata.deletionTimestamp) {
       Toast.warning("该内容正在删除中，无法编辑");
@@ -372,10 +414,15 @@ async function handleStartEdit(kind: "comment" | "reply", name: string) {
       text: raw,
     };
   } catch (error) {
+    if (requestToken !== editRequestToken) {
+      return;
+    }
     console.error("Failed to load content for inline edit", error);
     Toast.error("加载内容失败，请重试");
   } finally {
-    loadingEditKey.value = null;
+    if (loadingEditKey.value === key) {
+      loadingEditKey.value = null;
+    }
   }
 }
 
@@ -388,14 +435,7 @@ function handleEditEditorUpdate(value: { content: string; characterCount: number
 
 async function handleSaveEdit() {
   const current = editState.value;
-  if (!current || savingEdit.value) {
-    return;
-  }
-  if (!hasMeaningfulCommentContent(current.text)) {
-    return;
-  }
-  if (current.text === current.initialRaw) {
-    editState.value = null;
+  if (!current || !canSaveEdit.value) {
     return;
   }
   savingEdit.value = true;
@@ -414,7 +454,7 @@ async function handleSaveEdit() {
       await consoleApiClient.content.reply.updateReplyContent(request);
     }
     Toast.success("内容已更新");
-    editState.value = null;
+    handleCancelEdit();
     notifyChanged();
   } catch (error) {
     if (isAxiosError(error) && error.response?.status === 409) {
@@ -629,12 +669,17 @@ function isReplyMenuOpen(replyName?: string): boolean {
               :disabled="savingEdit"
               @update="handleEditEditorUpdate"
               @submit="handleSaveEdit"
-              @cancel="editState = null"
+              @cancel="handleCancelEdit"
             />
             <div class=":uno: flex items-center justify-between">
               <span class=":uno: text-control-xs text-foreground-muted">⌘/Ctrl + Enter 保存</span>
               <div class=":uno: flex gap-1.5 items-center">
-                <VButton size="xs" variant="ghost" :disabled="savingEdit" @click="editState = null">
+                <VButton
+                  size="xs"
+                  variant="ghost"
+                  :disabled="savingEdit"
+                  @click="handleCancelEdit"
+                >
                   取消
                 </VButton>
                 <VButton
@@ -813,7 +858,7 @@ function isReplyMenuOpen(replyName?: string): boolean {
                   :disabled="savingEdit"
                   @update="handleEditEditorUpdate"
                   @submit="handleSaveEdit"
-                  @cancel="editState = null"
+                  @cancel="handleCancelEdit"
                 />
                 <div class=":uno: flex items-center justify-between">
                   <span class=":uno: text-control-xs text-foreground-muted">
@@ -824,7 +869,7 @@ function isReplyMenuOpen(replyName?: string): boolean {
                       size="xs"
                       variant="ghost"
                       :disabled="savingEdit"
-                      @click="editState = null"
+                      @click="handleCancelEdit"
                     >
                       取消
                     </VButton>
@@ -867,6 +912,7 @@ function isReplyMenuOpen(replyName?: string): boolean {
             <span>回复 {{ activeReplyTarget.quoteAuthorName }}</span>
           </div>
           <MomentCommentEditor
+            ref="replyEditorRef"
             :key="replyEditorKey"
             :auto-focus="true"
             :disabled="submittingReply"
